@@ -10,10 +10,6 @@ from google.oauth2.service_account import Credentials
 # AYARLAR — Burayı kendine göre düzenle
 # ======================================================================
 
-# Günlük görevler (sırayı değiştirirsen Google Sheet'teki satır sırası da
-# otomatik olarak buna göre yeniden kurulur, sorun olmaz)
-TASKS = ["Türkçe Soru", "Mat Soru", "Mevuzat Tekrarı", "Eğitim Tekrarı", "Tarih ve/veya Coğrafya Tekrarı", "Alan Tekrarı"]
-
 # Google Slides linkleri — her biri "Web'de Yayınla" (Publish to web) ile
 # alınan embed linki olmalı. Birden fazla slayt eklemek için listeye yeni
 # satır ekle.
@@ -159,6 +155,8 @@ MUSIC_LINKS = [
 ]     
 START_DATE = datetime.date(2025, 8, 16)
 
+PARK_HEIGHT = 900  # Park simülatörü iframe yüksekliği
+
 TR_TZ = datetime.timezone(datetime.timedelta(hours=3))
 
 
@@ -229,7 +227,8 @@ footer { visibility: hidden; }
 .st-key-archive_card,
 .st-key-music_card, 
 .st-key-movie_card,
-.st-key-album_card {
+.st-key-album_card,
+.st-key-park_card {
     background: linear-gradient(155deg, rgba(78,42,107,0.55), rgba(28,18,37,0.9));
     border: 1px solid rgba(201,166,224,0.22);
     border-radius: 18px;
@@ -416,43 +415,6 @@ def get_gsheet():
     creds = Credentials.from_service_account_info(dict(st.secrets["gcp_service_account"]), scopes=scopes)
     client = gspread.authorize(creds)
     return client.open_by_key(st.secrets["sheet_id"]).sheet1
-
-
-def ensure_sheet_initialized(sheet) -> None:
-    values = sheet.get_all_values()
-    header_ok = len(values) > 0 and values[0][:2] == ["task", "checked"]
-    if not header_ok:
-        sheet.clear()
-        header = ["task", "checked", "", "last_reset"]
-        # API'nin matris uyuşmazlığından hata vermemesi için satır uzunluklarını boşluklarla 4'e tamamlıyoruz
-        data_rows = [[t, "FALSE", "", ""] for t in TASKS]
-        sheet.update([header] + data_rows, "A1")
-        sheet.update([[""]], "D2")
-
-
-def load_todo_state(sheet) -> dict:
-    """Sheet'ten bugünün görev durumlarını okur; tarih değiştiyse otomatik sıfırlar."""
-    ensure_sheet_initialized(sheet)
-    values = sheet.get_all_values()
-    today_str = turkiye_bugunu().isoformat()
-    last_reset = values[1][3] if len(values) > 1 and len(values[1]) > 3 else ""
-
-    if last_reset != today_str:
-        for idx in range(len(TASKS)):
-            sheet.update_cell(idx + 2, 2, "FALSE")
-        sheet.update_cell(2, 4, today_str)
-        return {t: False for t in TASKS}
-
-    state = {}
-    for idx, task in enumerate(TASKS):
-        row = values[idx + 1] if len(values) > idx + 1 else []
-        state[task] = (row[1].strip().upper() == "TRUE") if len(row) > 1 else False
-    return state
-
-
-def update_task(sheet, task: str, value: bool) -> None:
-    row_index = TASKS.index(task) + 2  # +1 başlık, +1 de 1-indexli olduğu için
-    sheet.update_cell(row_index, 2, "TRUE" if value else "FALSE")
 
 
 try:
@@ -835,43 +797,8 @@ def render_shared_timer():
 
 def render_todo() -> None:
     with st.container(key="todo_card"):
-        st.markdown("<h3 class='arsiv-h3'>Bugünün Listesi</h3>", unsafe_allow_html=True)
-
-        if not SHEETS_READY:
-            st.warning(
-                "Google Sheets bağlantısı henüz kurulmadı, bu yüzden görevler şu an "
-                "sadece bu oturumda görünür ve senkron çalışmaz. Kurulum için KURULUM.md dosyasına bak."
-            )
-            st.code(_sheets_error, language="text")
-            for task in TASKS:
-                st.checkbox(task, key=f"local_{task}")
-        else:
-            state = load_todo_state(_sheet)
-            done = sum(state.values())
-
-            col_a, col_b = st.columns([5, 1])
-            with col_a:
-                st.progress(done / len(TASKS) if TASKS else 0, text=f"{done}/{len(TASKS)} tamamlandı")
-            with col_b:
-                if st.button("🔄", help="Diğer cihazdan gelen güncellemeleri çek"):
-                    st.rerun()
-
-            if len(TASKS) > 0 and done == len(TASKS):
-                st.markdown("<div style='text-align:center; padding:35px 15px; font-size:22px; color:#C9A6E0; font-family:\"Cormorant Garamond\", serif; font-style:italic; font-weight:700;'>Benim bebeğim bugün başardı, SENİ SONSUZ SEVİYORUM VE HER ŞEYİMLE GÜVENİYORUM OH MİS</div>", unsafe_allow_html=True)
-            else:
-                for task in TASKS:
-                    current = state[task]
-                    # Anahtarı mevcut değere bağlıyoruz ki farklı cihazdan gelen bir
-                    # değişiklik ya da gece yarısı sıfırlanma, tarayıcıdaki eski
-                    # widget durumu yüzünden görmezden gelinmesin.
-                    widget_key = f"chk_{task}_{current}"
-                    new_val = st.checkbox(task, value=current, key=widget_key)
-                    if new_val != current:
-                        update_task(_sheet, task, new_val)
-                        st.rerun()
-
         st.markdown(
-            "<div class='arsiv-subtitle' style='margin-top:22px;'>Çalışma Zamanlayıcısı</div>",
+            "<div class='arsiv-subtitle' style='margin-top:0;'>Çalışma Zamanlayıcısı</div>",
             unsafe_allow_html=True,
         )
         mod = st.radio("Zamanlayıcı Modu", ["Kişisel (Kronometre / Geri Sayım)", "Ortak Kronometre"], horizontal=True, label_visibility="collapsed")
@@ -899,18 +826,6 @@ def render_archive() -> None:
                     st.markdown(f"<div class='arsiv-caption' style='margin-top: 10px;'>{video['baslik']}</div>", unsafe_allow_html=True)
                     st.video(video["link"])
 
-def render_teaser() -> None:
-    teaser_html = """
-    <div style="position: relative; width: 55%; height: 260px; border-radius: 18px; overflow: hidden; margin: 0 auto 26px auto; border: 1px solid rgba(201,166,224,0.22); box-shadow: 0 24px 48px -28px rgba(0,0,0,0.7); background: #1C1225;">
-        <!-- Arka planda soluk, renksiz Türkiye silüeti (Doğrudan SVG kullanıldı) -->
-        <div style="position: absolute; inset: 0; background-image: url('https://upload.wikimedia.org/wikipedia/commons/5/52/Turkey_location_map.svg'); background-size: contain; background-repeat: no-repeat; background-position: center; filter: grayscale(1) blur(1px); opacity: 0.35;"></div>
-        <!-- Üstündeki YAKINDA! yazısı -->
-        <div style="position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; z-index: 10;">
-            <div style="font-family: 'Cormorant Garamond', serif; font-size: 46px; font-weight: 700; color: #E8D9F5; letter-spacing: 8px; text-shadow: 0 4px 15px rgba(0,0,0,0.9);">YAKINDA!</div>
-        </div>
-    </div>
-    """
-    st.markdown(teaser_html, unsafe_allow_html=True)
 # ---- kırmızı not kağıtları: bağımsız bir HTML/CSS/JS bileşeni ----
 # Bunu ayrı bir bileşen olarak yazmamızın nedeni: Streamlit her tıklamada
 # sunucu tarafında tüm sayfayı yeniden çalıştırıp yeniden çizer, bu da
@@ -1337,6 +1252,2716 @@ def render_note_sidebar() -> None:
                 if st.button("📝 Yeni Sürpriz Mesaj Yaz", use_container_width=True):
                     mesaj_yaz_modal(msg_sheet)
 
+PARK_SIM_HTML = r'''<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Paralel Park Simülatörü — Kural 2 (Teker &amp; Beyaz Çizgi Yöntemi)</title>
+  <style>
+    :root {
+      --bg: #0b1120;
+      --panel: #111827;
+      --panel-2: #0f172a;
+      --border: #1f2937;
+      --border-light: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --amber: #f59e0b;
+      --cyan: #06b6d4;
+      --emerald: #10b981;
+      --rose: #ef4444;
+      --yellow: #f5c418;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      overflow-x: hidden;
+    }
+
+    /* Header */
+    header {
+      background: rgba(15, 23, 42, 0.96);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 16px;
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      backdrop-filter: blur(8px);
+    }
+
+    .header-inner {
+      max-width: 1520px;
+      margin: 0 auto;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .brand-icon {
+      width: 36px;
+      height: 36px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #f5c418, #f97316);
+      color: #0b1120;
+      font-weight: 900;
+      font-size: 18px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 4px 14px rgba(245, 196, 24, 0.25);
+    }
+
+    .brand-title {
+      font-size: 15px;
+      font-weight: 800;
+      letter-spacing: -0.01em;
+      line-height: 1.2;
+    }
+
+    .brand-sub {
+      font-size: 11px;
+      color: var(--muted);
+    }
+
+    .mode-tabs {
+      display: inline-flex;
+      background: #090d16;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 4px;
+      gap: 4px;
+    }
+
+    .mode-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      padding: 7px 12px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .mode-tab:hover {
+      color: #fff;
+    }
+
+    .mode-tab.active {
+      background: linear-gradient(135deg, #06b6d4, #2563eb);
+      color: #fff;
+      box-shadow: 0 2px 10px rgba(6, 182, 212, 0.3);
+    }
+
+    /* Main Layout */
+    main {
+      flex: 1;
+      max-width: 1520px;
+      width: 100%;
+      margin: 0 auto;
+      padding: 12px 14px 18px;
+      display: grid;
+      grid-template-columns: 270px 1fr 270px;
+      gap: 12px;
+      align-items: start;
+    }
+
+    @media (max-width: 1120px) {
+      main {
+        grid-template-columns: 220px 1fr 220px;
+      }
+    }
+
+    @media (max-width: 520px) {
+      main {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* Fullscreen Cockpit Mode */
+    body.fullscreen-cockpit header {
+      display: none;
+    }
+
+    body.fullscreen-cockpit main {
+      max-width: 100%;
+      height: 100vh;
+      padding: 8px;
+      grid-template-columns: 260px 1fr 260px;
+      align-items: stretch;
+    }
+
+    body.fullscreen-cockpit .fs-hide {
+      display: none !important;
+    }
+
+    /* Cards */
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      overflow: hidden;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35);
+    }
+
+    .card-header {
+      padding: 8px 12px;
+      background: rgba(15, 23, 42, 0.9);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+
+    .badge {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(6, 182, 212, 0.15);
+      color: #67e8f9;
+      border: 1px solid rgba(6, 182, 212, 0.3);
+    }
+
+    .badge.amber {
+      background: rgba(245, 158, 11, 0.16);
+      color: #fcd34d;
+      border-color: rgba(245, 158, 11, 0.35);
+    }
+
+    .badge.emerald {
+      background: rgba(16, 185, 129, 0.16);
+      color: #6ee7b7;
+      border-color: rgba(16, 185, 129, 0.35);
+    }
+
+    /* Mirror Containers */
+    .mirror-card {
+      position: relative;
+      border: 2px solid var(--border);
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .mirror-card.highlight {
+      border-color: var(--amber);
+      box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.55), 0 0 24px rgba(245, 158, 11, 0.35);
+      animation: pulseBorder 1.5s infinite ease-in-out;
+    }
+
+    @keyframes pulseBorder {
+      0%, 100% { box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.6), 0 0 20px rgba(245, 158, 11, 0.3); }
+      50% { box-shadow: 0 0 0 3px rgba(34, 211, 238, 0.8), 0 0 26px rgba(34, 211, 238, 0.4); }
+    }
+
+    .mirror-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 3 / 4;
+      background: #090d16;
+    }
+
+    .quarter-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 10;
+      background: #090d16;
+    }
+
+    .main-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      background: #0f172a;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+
+    .look-pill {
+      display: none;
+      position: absolute;
+      bottom: 8px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: var(--amber);
+      color: #0b1120;
+      font-size: 10px;
+      font-weight: 900;
+      padding: 3px 10px;
+      border-radius: 999px;
+      white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      z-index: 5;
+    }
+
+    .mirror-card.highlight .look-pill {
+      display: block;
+    }
+
+    .right-col {
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .center-col {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    /* View Switcher Buttons */
+    .view-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .btn-sm {
+      border: 1px solid var(--border-light);
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 5px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .btn-sm:hover {
+      background: #334155;
+    }
+
+    .btn-sm.active {
+      background: var(--amber);
+      color: #0b1120;
+      border-color: var(--amber);
+    }
+
+    /* Controls Panel */
+    .controls-body {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .drive-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    .drive-btn {
+      border: none;
+      border-radius: 12px;
+      padding: 13px 14px;
+      font-size: 14px;
+      font-weight: 800;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 8px;
+      transition: transform 0.08s, box-shadow 0.15s, background 0.15s;
+      user-select: none;
+    }
+
+    .drive-btn:active {
+      transform: scale(0.98);
+    }
+
+    .drive-btn.fwd {
+      background: linear-gradient(135deg, #10b981, #059669);
+      color: #042f2e;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28);
+    }
+
+    .drive-btn.rev {
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(37, 99, 235, 0.3);
+    }
+
+    .drive-btn.stop-active {
+      background: linear-gradient(135deg, #ef4444, #dc2626) !important;
+      color: #fff !important;
+      box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.35), 0 6px 18px rgba(239, 68, 68, 0.45) !important;
+      animation: stopPulse 0.9s infinite ease-in-out;
+    }
+
+    @keyframes stopPulse {
+      0%, 100% { transform: scale(1); }
+      50% { transform: scale(1.015); }
+    }
+
+    /* Steering Row */
+    .steer-grid {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      gap: 10px;
+      align-items: center;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 8px 10px;
+    }
+
+    .steer-btns {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .steer-btn {
+      flex: 1;
+      min-width: 78px;
+      border: 1px solid var(--border-light);
+      background: #1e293b;
+      color: #f8fafc;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 9px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .steer-btn:hover {
+      background: #334155;
+    }
+
+    .steer-btn.active {
+      background: #f59e0b;
+      color: #0b1120;
+      border-color: #f59e0b;
+    }
+
+    .wheel-widget {
+      width: 64px;
+      height: 64px;
+      cursor: grab;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .wheel-widget:active {
+      cursor: grabbing;
+    }
+
+    .steer-info {
+      text-align: right;
+      font-size: 11px;
+    }
+
+    .steer-info .val {
+      font-size: 13px;
+      font-weight: 800;
+      color: #fcd34d;
+    }
+
+    /* Action Toolbar */
+    .action-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .action-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .action-btn {
+      border: 1px solid var(--border-light);
+      background: #1e293b;
+      color: #e2e8f0;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 8px 11px;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .action-btn:hover {
+      background: #334155;
+    }
+
+    .action-btn.on {
+      background: rgba(6, 182, 212, 0.2);
+      border-color: #22d3ee;
+      color: #67e8f9;
+    }
+
+    .action-btn.finish {
+      background: linear-gradient(135deg, #f59e0b, #ea580c);
+      border-color: transparent;
+      color: #0b1120;
+      font-weight: 800;
+    }
+
+    /* Sensor Pills (Rehber Açık) */
+    .sensors-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 6px;
+    }
+
+    @media (max-width: 640px) {
+      .sensors-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    .sensor-pill {
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 8px;
+      font-size: 10px;
+    }
+
+    .sensor-pill .lbl {
+      color: var(--muted);
+      font-weight: 600;
+      margin-bottom: 2px;
+    }
+
+    .sensor-pill .st {
+      font-size: 11px;
+      font-weight: 800;
+      color: #e2e8f0;
+    }
+
+    .sensor-pill.ok {
+      border-color: rgba(16, 185, 129, 0.5);
+      background: rgba(16, 185, 129, 0.08);
+    }
+
+    .sensor-pill.ok .st {
+      color: #6ee7b7;
+    }
+
+    .sensor-pill.warn {
+      border-color: rgba(245, 158, 11, 0.5);
+      background: rgba(245, 158, 11, 0.08);
+    }
+
+    .sensor-pill.warn .st {
+      color: #fcd34d;
+    }
+
+    /* Guidance Banner */
+    .guide-banner {
+      background: rgba(15, 23, 42, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.3);
+      border-radius: 10px;
+      padding: 8px 11px;
+      font-size: 12px;
+      line-height: 1.4;
+      color: #e2e8f0;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    /* Toast / Warning Overlay on Main Canvas */
+    .canvas-toast {
+      position: absolute;
+      top: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(15, 23, 42, 0.92);
+      border: 1px solid var(--border-light);
+      color: #fff;
+      padding: 7px 14px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 10;
+      text-align: center;
+      max-width: 92%;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    .canvas-toast.show {
+      opacity: 1;
+    }
+
+    .canvas-toast.danger {
+      background: rgba(185, 28, 28, 0.95);
+      border-color: #f87171;
+    }
+
+    .canvas-toast.warning {
+      background: rgba(180, 83, 9, 0.95);
+      border-color: #fbbf24;
+    }
+
+    .canvas-toast.success {
+      background: rgba(4, 120, 87, 0.95);
+      border-color: #34d399;
+    }
+
+    /* Quiz & Watch Panels */
+    .hidden {
+      display: none !important;
+    }
+
+    .quiz-box {
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .quiz-q {
+      background: rgba(245, 158, 11, 0.1);
+      border: 1px solid rgba(245, 158, 11, 0.35);
+      border-radius: 12px;
+      padding: 10px 12px;
+    }
+
+    .quiz-q-title {
+      font-size: 11px;
+      font-weight: 800;
+      color: #fcd34d;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .quiz-q-text {
+      font-size: 13px;
+      font-weight: 700;
+      margin-top: 4px;
+      line-height: 1.4;
+    }
+
+    .quiz-opts {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px;
+    }
+
+    @media (max-width: 640px) {
+      .quiz-opts {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .quiz-opt {
+      text-align: left;
+      background: #0b1120;
+      border: 1px solid var(--border-light);
+      color: #e2e8f0;
+      padding: 9px 11px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+
+    .quiz-opt:hover:not(:disabled) {
+      background: #1e293b;
+      border-color: #64748b;
+    }
+
+    .quiz-opt.correct {
+      background: rgba(16, 185, 129, 0.2);
+      border-color: #34d399;
+      color: #a7f3d0;
+    }
+
+    .quiz-opt.wrong {
+      background: rgba(239, 68, 68, 0.2);
+      border-color: #f87171;
+      color: #fecaca;
+    }
+
+    .quiz-fb {
+      font-size: 12px;
+      padding: 9px 11px;
+      border-radius: 10px;
+      line-height: 1.4;
+    }
+
+    .quiz-fb.ok {
+      background: rgba(16, 185, 129, 0.15);
+      border: 1px solid rgba(16, 185, 129, 0.4);
+      color: #a7f3d0;
+    }
+
+    .quiz-fb.err {
+      background: rgba(239, 68, 68, 0.15);
+      border: 1px solid rgba(239, 68, 68, 0.4);
+      color: #fecaca;
+    }
+
+    /* Watch Slider */
+    input[type="range"] {
+      width: 100%;
+      accent-color: #06b6d4;
+      cursor: pointer;
+    }
+
+    /* Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.8);
+      backdrop-filter: blur(4px);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      z-index: 60;
+    }
+
+    .modal-card {
+      background: #111827;
+      border: 1px solid var(--border-light);
+      border-radius: 18px;
+      max-width: 480px;
+      width: 100%;
+      padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+
+    .score-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 8px 10px;
+      background: #0b1120;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- HEADER -->
+  <header>
+    <div class="header-inner">
+      <div class="brand">
+        <div class="brand-icon">P</div>
+        <div>
+          <div class="brand-title">Paralel Park Simülatörü — Kural 2</div>
+          <div class="brand-sub">Teker &amp; Beyaz Çizgi Yöntemi • Gerçekçi 3B Aynalar &amp; Kokpit</div>
+        </div>
+      </div>
+
+      <div class="mode-tabs">
+        <button id="tabSim" class="mode-tab active">🎮 Sürüş Simülasyonu</button>
+        <button id="tabQuiz" class="mode-tab">🧠 İnteraktif Test</button>
+        <button id="tabWatch" class="mode-tab">🎬 İzle &amp; Öğren</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE -->
+  <main>
+    <!-- LEFT COLUMN: SOL AYNA -->
+    <section class="card mirror-card" id="cardLeftMirror">
+      <div class="card-header">
+        <span>🪞 Sol Ayna</span>
+        <span id="badgeLeftMirror" class="badge">Normal Açı</span>
+      </div>
+      <div class="mirror-wrap">
+        <canvas id="canvasLeftMirror"></canvas>
+        <div class="look-pill">👁️ SOL TEKER &amp; BEYAZ ÇİZGİ!</div>
+      </div>
+    </section>
+
+    <!-- CENTER COLUMN: MAIN VIEW + CONTROLS -->
+    <section class="center-col">
+      <!-- Main View Card -->
+      <div class="card">
+        <div class="card-header">
+          <div class="view-btns">
+            <button id="btnViewCockpit" class="btn-sm active">🚗 Sürücü Gözü (Kokpit)</button>
+            <button id="btnViewTop" class="btn-sm">🗺️ Kuşbakışı</button>
+          </div>
+          <div class="view-btns">
+            <button id="btnFullscreen" class="btn-sm">⛶ Tam Ekran Kokpit</button>
+          </div>
+        </div>
+        <div class="main-wrap">
+          <canvas id="canvasMain"></canvas>
+          <div id="canvasToast" class="canvas-toast"></div>
+        </div>
+      </div>
+
+      <!-- MODE 1: SÜRÜŞ SİMÜLASYONU CONTROLS -->
+      <div id="panelSim" class="card">
+        <div class="controls-body">
+          <!-- Combined Drive / STOP Buttons -->
+          <div class="drive-row">
+            <button id="btnForward" class="drive-btn fwd">⬆️ İLERİ GİT</button>
+            <button id="btnReverse" class="drive-btn rev">⬇️ GERİ GEL</button>
+          </div>
+
+          <!-- Steering Controls + Draggable Wheel -->
+          <div class="steer-grid">
+            <div class="steer-btns">
+              <button id="btnSteerLeft" class="steer-btn">⬅️ Tam Sol</button>
+              <button id="btnSteerStraight" class="steer-btn active">⬆️ Düzle</button>
+              <button id="btnSteerRight" class="steer-btn">➡️ Tam Sağ</button>
+            </div>
+            <div id="wheelWidget" class="wheel-widget" title="Direksiyonu sürükleyerek çevirebilirsin">
+              <svg id="wheelSvg" viewBox="0 0 100 100" width="58" height="58">
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#334155" stroke-width="10" />
+                <circle cx="50" cy="50" r="42" fill="none" stroke="#64748b" stroke-width="2" />
+                <rect x="46" y="3" width="8" height="12" rx="2" fill="#f5c418" />
+                <path d="M12 50 L36 50 M64 50 L88 50 M50 64 L50 88" stroke="#334155" stroke-width="8" stroke-linecap="round" />
+                <circle cx="50" cy="50" r="14" fill="#1e293b" stroke="#64748b" stroke-width="2" />
+                <circle cx="50" cy="50" r="4" fill="#38bdf8" />
+              </svg>
+            </div>
+            <div class="steer-info">
+              <div style="color:var(--muted)">Direksiyon</div>
+              <div id="steerReadout" class="val">Düz (0°)</div>
+            </div>
+          </div>
+
+          <!-- Mirror, Speed, Guide/Exam, Finish, Reset -->
+          <div class="action-row">
+            <div class="action-group">
+              <button id="btnMirrors" class="action-btn">🪞 Aynaları İndir</button>
+              <button id="btnSpeed" class="action-btn on">🐢 Yavaş / Hassas</button>
+              <button id="btnGuideToggle" class="action-btn on">👁️ Rehber Açık</button>
+            </div>
+            <div class="action-group">
+              <button id="btnFinish" class="action-btn finish">✅ Parkı Bitir &amp; Değerlendir</button>
+              <button id="btnResetSim" class="action-btn">🔄 Sıfırla</button>
+            </div>
+          </div>
+
+          <!-- Live Guide & Sensors (hidden in Sınav Modu) -->
+          <div id="guideContainer" class="fs-hide" style="display:flex; flex-direction:column; gap:8px;">
+            <div id="guideBanner" class="guide-banner">
+              <span>💡</span>
+              <span id="guideText">Adım 1: Sağ arka kelebek camda 1 numaralı duba kaybolmak üzereyken dur.</span>
+            </div>
+            <div class="sensors-grid">
+              <div id="sensQuarter" class="sensor-pill">
+                <div class="lbl">Sağ Kelebek</div>
+                <div class="st">İlerle...</div>
+              </div>
+              <div id="sensLeftRear" class="sensor-pill">
+                <div class="lbl">Sol Arka Teker</div>
+                <div class="st">Çizgi dışında</div>
+              </div>
+              <div id="sensRightRear" class="sensor-pill">
+                <div class="lbl">Sağ Arka Teker</div>
+                <div class="st">Sarı şerit dışı</div>
+              </div>
+              <div id="sensRightFront" class="sensor-pill">
+                <div class="lbl">Sağ Ön &amp; Açı</div>
+                <div class="st">0.0°</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- MODE 2: İNTERAKTİF TEST PANEL -->
+      <div id="panelQuiz" class="card hidden">
+        <div class="card-header">
+          <span>🧠 İnteraktif Test Modu (Kural 2)</span>
+          <div class="view-btns">
+            <button data-qspeed="0.5" class="btn-sm qspeed-btn">0.5x</button>
+            <button data-qspeed="1" class="btn-sm qspeed-btn active">1x</button>
+            <button id="btnQuizReset" class="btn-sm">↺ Başa Al</button>
+          </div>
+        </div>
+        <div id="quizBody" class="quiz-box"></div>
+      </div>
+
+      <!-- MODE 3: İZLE & ÖĞREN PANEL -->
+      <div id="panelWatch" class="card hidden">
+        <div class="card-header">
+          <span>🎬 İzle &amp; Öğren Modu (Kural 2)</span>
+          <div class="view-btns">
+            <button data-wspeed="0.5" class="btn-sm wspeed-btn">0.5x</button>
+            <button data-wspeed="0.75" class="btn-sm wspeed-btn active">0.75x</button>
+            <button data-wspeed="1" class="btn-sm wspeed-btn">1x</button>
+          </div>
+        </div>
+        <div class="quiz-box">
+          <div class="guide-banner">
+            <span>📌</span>
+            <span id="watchStepText">Adım 1: Paralel ilerleyip 1 numaralı dubayı sağ arka kelebek camda kaybetmeye ramak kala dur.</span>
+          </div>
+          <input id="watchSlider" type="range" min="0" max="1000" value="0" />
+          <div class="action-row">
+            <button id="btnWatchPlay" class="action-btn finish">▶ Oynat</button>
+            <span id="watchPct" style="font-size:12px; font-weight:800; color:#67e8f9;">0%</span>
+            <button id="btnWatchReset" class="action-btn">↺ Başa Al</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- RIGHT COLUMN: SAĞ AYNA + SAĞ ARKA KELEBEK CAM -->
+    <section class="right-col">
+      <div class="card mirror-card" id="cardRightMirror">
+        <div class="card-header">
+          <span>🪞 Sağ Ayna</span>
+          <span id="badgeRightMirror" class="badge">Normal Açı</span>
+        </div>
+        <div class="mirror-wrap">
+          <canvas id="canvasRightMirror"></canvas>
+          <div class="look-pill">👁️ SARI ŞERİT &amp; KALDIRIM!</div>
+        </div>
+      </div>
+
+      <div class="card mirror-card" id="cardQuarter">
+        <div class="card-header">
+          <span>🪟 Sağ Arka Kelebek Cam</span>
+          <span class="badge amber">1 Nolu Duba</span>
+        </div>
+        <div class="quarter-wrap">
+          <canvas id="canvasQuarter"></canvas>
+          <div class="look-pill">👁️ 1 NOLU DUBAYA BAK!</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- EXAM / FINISH MODAL -->
+  <div id="resultModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+        <h3 id="modalTitle" style="font-size:17px; font-weight:900;">Park Değerlendirmesi</h3>
+        <button id="btnCloseModal" class="btn-sm">✕</button>
+      </div>
+      <div id="modalBody"></div>
+      <div style="display:flex; gap:8px; margin-top:14px;">
+        <button id="btnModalRetry" class="action-btn finish" style="flex:1; text-align:center;">🔄 Tekrar Dene</button>
+        <button id="btnModalKeep" class="action-btn" style="flex:1; text-align:center;">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /**
+     * =========================================================================
+     * PARALEL PARK SİMÜLATÖRÜ — KURAL 2 (TEKER & BEYAZ ÇİZGİ YÖNTEMİ)
+     * Single-File Zero-Dependency Engine
+     * =========================================================================
+     */
+
+    // =========================================================================
+    // 1. EXACT CALIBRATED WORLD & VEHICLE CONSTANTS (Meters)
+    // =========================================================================
+    const CAR_SPEC = {
+      rearBumper: -0.72,
+      frontBumper: 3.28,
+      length: 4.00,
+      width: 1.68,
+      halfW: 0.84,
+      wheelbase: 2.50,
+      wheelY: 0.74,
+      turnRadius: 3.30,
+      deltaMax: Math.atan(2.50 / 3.30) // ~37.15 deg
+    };
+
+    const BAY = {
+      whiteY: 0.00,
+      yellowY1: 2.35,
+      yellowY2: 2.95, // 100% SOLID FILLED #f5c418
+      curbY: 2.95,
+      curbOuterY: 3.80,
+      rearX: -0.40,
+      frontX: 6.40,
+      coneRadius: 0.12
+    };
+
+    const CONES = [
+      // Rear cones
+      { x: -0.40, y: 0.00, label: '' },
+      { x: -0.40, y: 1.40, label: '' },
+      { x: -0.40, y: 2.75, label: '' },
+      // Front cones (Reference cone "1" at (6.40, 0.00))
+      { x: 6.40, y: 0.00, label: '1' },
+      { x: 6.40, y: 1.40, label: '' },
+      { x: 6.40, y: 2.75, label: '' }
+    ];
+
+    // Starting pose: 22cm clean lateral gap from cones (car right edge = -0.34m, cone edge = -0.12m)
+    const START_POSE = { x: 2.10, y: -1.18, theta: 0 };
+
+    // Single shared ideal stop X coordinate for quarter-window alignment across all modes
+    const IDEAL_STOP_X = 6.55;
+
+    // =========================================================================
+    // 2. EXACT VERIFIED KURAL 2 AUTOMATED TRAJECTORY (For Quiz & Watch Modes)
+    // =========================================================================
+    const AUTO_PATH = (() => {
+      const R = CAR_SPEC.turnRadius; // 3.30
+      const alpha = 58.6 * Math.PI / 180; // ~1.0227 rad
+      const x1 = IDEAL_STOP_X;
+      const y1 = START_POSE.y; // -1.18
+
+      // Center of Tam Sağ arc
+      const cx1 = x1;
+      const cy1 = y1 + R; // 2.12
+
+      // End of Tam Sağ arc (where left rear tire crosses whiteY = 0.00)
+      const x2 = cx1 - R * Math.sin(alpha); // ~3.733
+      const y2 = cy1 - R * Math.cos(alpha); // ~0.400
+
+      // Center of Tam Sol arc
+      const cx2 = x2 - R * Math.sin(alpha); // ~0.916
+      const cy2 = y2 + R * Math.cos(alpha); // ~2.120 - wait:
+      // Actually for Tam Sol reverse from theta = -alpha to 0:
+      // At theta = -alpha, rear axle is at (x2, y2).
+      // Center of Tam Sol circle is perpendicular to car to the LEFT (-Y local):
+      // Local -Y in world is (sin(theta), -cos(theta)).
+      // So center = (x2 + R * sin(-alpha), y2 - R * cos(-alpha)) = (x2 - R*sin(alpha), y2 - R*cos(alpha))
+      // Wait: let's verify! At theta = 0, rear axle is at (cx2, cy2 + R).
+      // Let's check: y_end = cy2 + R = y2 - R*cos(alpha) + R = y2 + R*(1 - cos(alpha)) = 0.400 + 3.30*(1 - 0.521) = 1.981!
+      const cxSol = x2 - R * Math.sin(alpha);
+      const cySol = y2 - R * Math.cos(alpha);
+
+      // Timeline t in [0, 1]:
+      // [0.00 -> 0.28]: Drive forward to x = 6.55 (quarter window cone about to disappear)
+      // [0.28 -> 0.36]: Pause & lower mirrors, turn steering Tam Sağ
+      // [0.36 -> 0.68]: Reverse Tam Sağ until left rear tire crosses white line (theta = -alpha)
+      // [0.68 -> 0.72]: Pause & turn steering Tam Sol
+      // [0.72 -> 1.00]: Reverse Tam Sol until parallel (theta = 0) on solid yellow strip
+      return {
+        checkpoints: [0.28, 0.36, 0.68, 0.72, 0.995],
+        sample(t) {
+          t = Math.max(0, Math.min(1, t));
+          if (t <= 0.28) {
+            const u = t / 0.28;
+            return {
+              x: START_POSE.x + (x1 - START_POSE.x) * u,
+              y: y1,
+              theta: 0,
+              steer: 0,
+              mirrorsDown: false,
+              mirrorAnim: 0,
+              step: 0
+            };
+          } else if (t <= 0.36) {
+            const u = (t - 0.28) / 0.08;
+            return {
+              x: x1,
+              y: y1,
+              theta: 0,
+              steer: Math.min(1, u * 1.4),
+              mirrorsDown: true,
+              mirrorAnim: Math.min(1, u * 1.4),
+              step: 1
+            };
+          } else if (t <= 0.68) {
+            const u = (t - 0.36) / 0.32;
+            const a = alpha * u;
+            return {
+              x: cx1 - R * Math.sin(a),
+              y: cy1 - R * Math.cos(a),
+              theta: -a,
+              steer: 1,
+              mirrorsDown: true,
+              mirrorAnim: 1,
+              step: 2
+            };
+          } else if (t <= 0.72) {
+            const u = (t - 0.68) / 0.04;
+            return {
+              x: x2,
+              y: y2,
+              theta: -alpha,
+              steer: 1 - 2 * u,
+              mirrorsDown: true,
+              mirrorAnim: 1,
+              step: 3
+            };
+          } else {
+            const u = (t - 0.72) / 0.28;
+            const a = alpha * (1 - u);
+            return {
+              x: cxSol + R * Math.sin(a),
+              y: cySol + R * Math.cos(a),
+              theta: -a,
+              steer: -1,
+              mirrorsDown: true,
+              mirrorAnim: 1,
+              step: 4
+            };
+          }
+        }
+      };
+    })();
+
+    // =========================================================================
+    // 3. QUIZ QUESTIONS (5 Critical Kural 2 Checkpoints)
+    // =========================================================================
+    const QUIZ_DATA = [
+      {
+        stopT: 0.28,
+        focus: 'quarter',
+        title: 'Durak 1: Kelebek Cam Hizası',
+        q: '1 numaralı duba sağ arka kelebek camının arka köşesinde kaybolmak üzere. Şimdi ilk ne yapmalısın?',
+        opts: [
+          { text: 'Dur, sol ve sağ aynaları aşağı indir ve direksiyonu tam sağa kır.', ok: true, fb: 'Harika! Kural 2\'de önce dubayı kelebek camda yakalayıp durur, aynaları aşağı indirir ve tam sağ yaparız.' },
+          { text: 'Durmadan direksiyonu tam sola kırıp ileri devam et.', ok: false, fb: 'İleri tam sol yaparsan park alanından tamamen uzaklaşırsın.' },
+          { text: 'Aynaları indirmeden direksiyon düz şekilde geri gel.', ok: false, fb: 'Direksiyon düz geri gelirsen araç park alanına hiç girmez.' },
+          { text: '1 numaralı dubayı tamamen geçip 2 metre daha ilerle.', ok: false, fb: 'Çok ileri gidersen geri manevrada ön dubaya çarparsın veya açın bozulur.' }
+        ]
+      },
+      {
+        stopT: 0.36,
+        focus: 'left',
+        title: 'Durak 2: Aynalar İndi & Tam Sağ',
+        q: 'Aynaları aşağı indirdin ve direksiyonu tam sağa kırdın. Aynaları neden aşağı indirdik?',
+        opts: [
+          { text: 'Sol arka tekerin beyaz çizgiyi geçişini ve sağ tekerin sarı şeride yaklaşmasını net görmek için.', ok: true, fb: 'Aynen öyle! Aşağı inen sol aynada sol arka tekeri ve beyaz çizgiyi milimetrik takip edebilirsin.' },
+          { text: 'Arkadaki araçların plakasını okumak için.', ok: false, fb: 'Hayır, park sırasında yerdeki beyaz çizgi ve sarı şeridi görmek için indirilir.' },
+          { text: 'Ön kaputu daha iyi görmek için.', ok: false, fb: 'Yan aynalar arka tekerleri ve şeritleri gösterir.' },
+          { text: 'Sadece sınav komisyonuna göstermek için, bakmaya gerek yok.', ok: false, fb: 'Kural 2\'nin en kritik referansı sol aynadaki sol arka teker ve beyaz çizgidir!' }
+        ]
+      },
+      {
+        stopT: 0.68,
+        focus: 'left',
+        title: 'Durak 3: Sol Arka Teker & Beyaz Çizgi',
+        q: 'Tam sağ ile geri gelirken sol aynana baktın: Sol arka teker beyaz çizgiyi tam geçti! Şimdi ne yapmalısın?',
+        opts: [
+          { text: 'Hemen DUR! Direksiyonu TAM SOLA kır ve geri gelmeye devam et.', ok: true, fb: 'Mükemmel! Sol arka teker beyaz çizgiyi geçer geçmez durup doğrudan tam sol yapılır.' },
+          { text: 'Direksiyonu düzleyip 1 metre daha düz geri gel.', ok: false, fb: 'Dikkat! Kural 2\'de düz geri gelinmez; düz geri gelirsen sağ arka teker kaldırıma çarpar!' },
+          { text: 'Tam sağ ile biraz daha geri gelmeye devam et.', ok: false, fb: 'Daha fazla tam sağ gelirsen arka sağ teker kaldırıma vurur.' },
+          { text: 'Vitesi ileriye (D) alıp öne çık.', ok: false, fb: 'Öne çıkmaya gerek yok, tam sol geri gelerek tek hamlede paralel oturacaksın.' }
+        ]
+      },
+      {
+        stopT: 0.72,
+        focus: 'right',
+        title: 'Durak 4: Tam Sol Manevrası',
+        q: 'Direksiyonu tam sola kırdın ve geri geliyorsun. Artık hangi aynadan neyi kontrol etmelisin?',
+        opts: [
+          { text: 'Sağ aynadan aracın sarı şeride oturmasını ve kaldırıma paralel olmasını.', ok: true, fb: 'Doğru! Sağ aynada araç gövdesi sarı şerit ve kaldırımla paralel olduğunda park tamamlanır.' },
+          { text: 'Sadece kelebek camına bakmaya devam etmelisin.', ok: false, fb: 'Kelebek cam görevi bitti, artık sağ aynadan sarı şerit ve kaldırım paralelliğine bakılır.' },
+          { text: 'Direksiyonu tekrar tam sağa çevirmelisin.', ok: false, fb: 'Tam sağa çevirirsen aracın burnu dışarıda kalır ve kaldırıma çarparsın.' },
+          { text: 'Gözünü kapatıp arkadaki dubaya değene kadar gitmelisin.', ok: false, fb: 'Dubaya değmek sınavda doğrudan kalma sebebidir!' }
+        ]
+      },
+      {
+        stopT: 0.995,
+        focus: 'right',
+        title: 'Durak 5: Parkın Tamamlanması',
+        q: 'Araç kaldırıma paralel oldu ve sağ iki teker de komple sarı şeridin üzerinde. Park bitti mi?',
+        opts: [
+          { text: 'Evet! Dur, direksiyonu düzle (opsiyonel) ve parkı tamamla.', ok: true, fb: 'Tebrikler! İki sağ teker sarı şeritte, araç paralel ve dubalara/kaldırıma temas yok — tam puan!' },
+          { text: 'Hayır, kaldırıma temas edene kadar geri gelmelisin.', ok: false, fb: 'Kaldırıma değmek sınavda kalma sebebidir.' },
+          { text: 'Hayır, sol tekerler beyaz çizginin dışında kalmalı.', ok: false, fb: 'Araç tamamen beyaz çizginin içinde olmalıdır.' },
+          { text: 'Hayır, tekrar tam sağ yapıp çıkmalısın.', ok: false, fb: 'Park başarıyla tamamlandı!' }
+        ]
+      }
+    ];
+
+    const WATCH_STEPS = [
+      'Adım 1: Paralel ilerle. 1 numaralı duba sağ arka kelebek camda kaybolmaya ramak kala dur.',
+      'Adım 2: Sol ve sağ aynaları aşağı indir, direksiyonu TAM SAĞA kır.',
+      'Adım 3: Sol aynadan bakarak geri gel. Sol arka teker beyaz çizgiyi geçer geçmez dur!',
+      'Adım 4: Direksiyonu doğrudan TAM SOLA kır (düz geri gelme!).',
+      'Adım 5: Sağ aynadan sarı şeridi ve paralelliği izle; iki sağ teker sarı şeride oturunca dur!'
+    ];
+
+    // =========================================================================
+    // 4. APPLICATION STATE
+    // =========================================================================
+    const state = {
+      mode: 'sim',          // 'sim' | 'quiz' | 'watch'
+      view: 'cockpit',      // 'cockpit' | 'top'
+      fullscreen: false,
+
+      // Live vehicle state
+      car: {
+        x: START_POSE.x,
+        y: START_POSE.y,
+        theta: START_POSE.theta,
+        steer: 0,           // -1 (Tam Sol) to +1 (Tam Sağ)
+        targetSteer: 0,
+        driveDir: 0,        // -1 rev, 0 stop, +1 fwd
+        mirrorsDown: false,
+        mirrorAnim: 0       // 0 = normal (-7 deg), 1 = lowered (-22 deg)
+      },
+
+      // Sim settings
+      slowSpeed: true,      // true = 0.75 m/s, false = 1.25 m/s
+      guideOn: true,
+      crashed: false,
+      crashMsg: '',
+      trail: [],
+
+      // Quiz state
+      quizT: 0,
+      quizTargetT: QUIZ_DATA[0].stopT,
+      quizIdx: -1,          // paused checkpoint index, or -1 if driving
+      quizMoving: true,
+      quizSpeed: 1,
+      quizErrors: 0,
+      quizDone: false,
+
+      // Watch state
+      watchT: 0,
+      watchPlaying: false,
+      watchSpeed: 0.75,
+
+      toastTimer: null,
+      lastTime: 0
+    };
+
+    // =========================================================================
+    // 5. DOM REFERENCES
+    // =========================================================================
+    const el = {
+      tabSim: document.getElementById('tabSim'),
+      tabQuiz: document.getElementById('tabQuiz'),
+      tabWatch: document.getElementById('tabWatch'),
+
+      btnViewCockpit: document.getElementById('btnViewCockpit'),
+      btnViewTop: document.getElementById('btnViewTop'),
+      btnFullscreen: document.getElementById('btnFullscreen'),
+
+      canvasMain: document.getElementById('canvasMain'),
+      canvasLeftMirror: document.getElementById('canvasLeftMirror'),
+      canvasRightMirror: document.getElementById('canvasRightMirror'),
+      canvasQuarter: document.getElementById('canvasQuarter'),
+
+      cardLeftMirror: document.getElementById('cardLeftMirror'),
+      cardRightMirror: document.getElementById('cardRightMirror'),
+      cardQuarter: document.getElementById('cardQuarter'),
+      badgeLeftMirror: document.getElementById('badgeLeftMirror'),
+      badgeRightMirror: document.getElementById('badgeRightMirror'),
+      canvasToast: document.getElementById('canvasToast'),
+
+      panelSim: document.getElementById('panelSim'),
+      panelQuiz: document.getElementById('panelQuiz'),
+      panelWatch: document.getElementById('panelWatch'),
+
+      btnForward: document.getElementById('btnForward'),
+      btnReverse: document.getElementById('btnReverse'),
+      btnSteerLeft: document.getElementById('btnSteerLeft'),
+      btnSteerStraight: document.getElementById('btnSteerStraight'),
+      btnSteerRight: document.getElementById('btnSteerRight'),
+      wheelWidget: document.getElementById('wheelWidget'),
+      wheelSvg: document.getElementById('wheelSvg'),
+      steerReadout: document.getElementById('steerReadout'),
+
+      btnMirrors: document.getElementById('btnMirrors'),
+      btnSpeed: document.getElementById('btnSpeed'),
+      btnGuideToggle: document.getElementById('btnGuideToggle'),
+      btnFinish: document.getElementById('btnFinish'),
+      btnResetSim: document.getElementById('btnResetSim'),
+
+      guideContainer: document.getElementById('guideContainer'),
+      guideText: document.getElementById('guideText'),
+      sensQuarter: document.getElementById('sensQuarter'),
+      sensLeftRear: document.getElementById('sensLeftRear'),
+      sensRightRear: document.getElementById('sensRightRear'),
+      sensRightFront: document.getElementById('sensRightFront'),
+
+      quizBody: document.getElementById('quizBody'),
+      btnQuizReset: document.getElementById('btnQuizReset'),
+      qspeedBtns: document.querySelectorAll('.qspeed-btn'),
+
+      watchStepText: document.getElementById('watchStepText'),
+      watchSlider: document.getElementById('watchSlider'),
+      watchPct: document.getElementById('watchPct'),
+      btnWatchPlay: document.getElementById('btnWatchPlay'),
+      btnWatchReset: document.getElementById('btnWatchReset'),
+      wspeedBtns: document.querySelectorAll('.wspeed-btn'),
+
+      resultModal: document.getElementById('resultModal'),
+      modalTitle: document.getElementById('modalTitle'),
+      modalBody: document.getElementById('modalBody'),
+      btnCloseModal: document.getElementById('btnCloseModal'),
+      btnModalRetry: document.getElementById('btnModalRetry'),
+      btnModalKeep: document.getElementById('btnModalKeep')
+    };
+
+    // =========================================================================
+    // 6. GEOMETRY & COLLISION HELPERS (Exact OBB vs Circle + Curb)
+    // =========================================================================
+    function localToWorld(car, lx, ly) {
+      const c = Math.cos(car.theta);
+      const s = Math.sin(car.theta);
+      return {
+        x: car.x + lx * c - ly * s,
+        y: car.y + lx * s + ly * c
+      };
+    }
+
+    function worldToLocal(car, wx, wy) {
+      const dx = wx - car.x;
+      const dy = wy - car.y;
+      const c = Math.cos(car.theta);
+      const s = Math.sin(car.theta);
+      return {
+        x: dx * c + dy * s,
+        y: -dx * s + dy * c
+      };
+    }
+
+    function checkCollisions(car) {
+      // 1. OBB vs Cone circles
+      for (const cone of CONES) {
+        const loc = worldToLocal(car, cone.x, cone.y);
+        const clampedX = Math.max(CAR_SPEC.rearBumper, Math.min(CAR_SPEC.frontBumper, loc.x));
+        const clampedY = Math.max(-CAR_SPEC.halfW, Math.min(CAR_SPEC.halfW, loc.y));
+        const dist = Math.hypot(loc.x - clampedX, loc.y - clampedY);
+        if (dist < BAY.coneRadius) {
+          return { hit: true, msg: cone.label ? `${cone.label} numaralı dubaya çarptın!` : 'Dubaya çarptın!' };
+        }
+      }
+      // 2. 4 corners vs Curb (y >= 2.95)
+      const corners = [
+        localToWorld(car, CAR_SPEC.rearBumper, -CAR_SPEC.halfW),
+        localToWorld(car, CAR_SPEC.rearBumper, CAR_SPEC.halfW),
+        localToWorld(car, CAR_SPEC.frontBumper, -CAR_SPEC.halfW),
+        localToWorld(car, CAR_SPEC.frontBumper, CAR_SPEC.halfW)
+      ];
+      for (const pt of corners) {
+        if (pt.y >= BAY.curbY) {
+          return { hit: true, msg: 'Kaldırıma çarptın!' };
+        }
+      }
+      return { hit: false, msg: '' };
+    }
+
+    // =========================================================================
+    // 7. CACHED DAYLIGHT ASPHALT NOISE PATTERN (Realistic Concrete/Asphalt)
+    // =========================================================================
+    const asphaltPatternCanvas = (() => {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#b8b0a2';
+      ctx.fillRect(0, 0, 128, 128);
+      // Fine warm concrete/asphalt grain
+      for (let i = 0; i < 1600; i++) {
+        const x = Math.random() * 128;
+        const y = Math.random() * 128;
+        const light = Math.random() > 0.5;
+        ctx.fillStyle = light ? 'rgba(255,250,240,0.12)' : 'rgba(60,54,46,0.12)';
+        ctx.fillRect(x, y, 1.5, 1.5);
+      }
+      return c;
+    })();
+
+    function resizeCanvas(canvas) {
+      const rect = canvas.getBoundingClientRect();
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.round(rect.width * dpr));
+      const h = Math.max(1, Math.round(rect.height * dpr));
+      if (canvas.width !== w || canvas.height !== h) {
+        canvas.width = w;
+        canvas.height = h;
+      }
+      return { w, h, dpr };
+    }
+
+    // =========================================================================
+    // 8. UNIFIED 3D SIDE MIRROR RENDERER (SOL AYNA & SAĞ AYNA)
+    //    Car body, wheel arch, door handle, rear tire, asphalt, white line,
+    //    and 100% SOLID FILLED yellow strip ALL share ONE 3D camera projection!
+    // =========================================================================
+    function drawSideMirror(canvas, car, side) {
+      // side = -1 for Left Mirror (Sol Ayna), +1 for Right Mirror (Sağ Ayna)
+      const { w, h } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, w, h);
+
+      // Outer automotive mirror bezel
+      const pad = Math.round(Math.min(w, h) * 0.035);
+      const rad = Math.round(Math.min(w, h) * 0.13);
+
+      ctx.save();
+      ctx.fillStyle = '#111317';
+      ctx.beginPath();
+      ctx.roundRect(0, 0, w, h, rad + 4);
+      ctx.fill();
+
+      // Clip to mirror glass
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, rad);
+      ctx.clip();
+
+      // --- UNIFIED 3D CAMERA IN CAR-LOCAL COORDINATES ---
+      // Mirror glass sits at front door (x = 2.05, y = side * 0.96, z = 1.00)
+      // Looking backward (-X), slightly inward toward car body so white body fills ~42% of glass
+      const camX = 2.05;
+      const camY = side * 0.96;
+      const camZ = 1.00;
+
+      // Pitch smoothly interpolates from -7° (normal) to -22° (lowered)
+      const pitchDeg = -7 - car.mirrorAnim * 15;
+      const pitch = pitchDeg * Math.PI / 180;
+      // Yaw inward toward car body by 4.5° so rear fender & tucked tire are framed cleanly
+      const yaw = side * (-4.5 * Math.PI / 180);
+
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+      const cosY = Math.cos(yaw), sinY = Math.sin(yaw);
+
+      // Camera basis in car-local coords:
+      // Forward (looking backward along -X, yawed slightly inward, pitched down)
+      // Base forward = (-1, 0, 0)
+      const fX0 = -cosY;
+      const fY0 = sinY;
+      // Right vector on screen (accounting for mirror horizontal flip!):
+      // In Left Mirror (side = -1): road (-Y) is LEFT, car body (+Y) is RIGHT -> +screenX = +Y_local!
+      // In Right Mirror (side = +1): car body (-Y) is LEFT, road (+Y) is RIGHT -> +screenX = +Y_local!
+      // Wait: let's verify!
+      // For Left Mirror (side=-1): car body is at y = -0.84, camera is at y = -0.96 -> dy = +0.12 (positive!) -> RIGHT of screen!
+      // Road is at y < -0.96 -> dy < 0 -> LEFT of screen!
+      // For Right Mirror (side=+1): car body is at y = +0.84, camera is at y = +0.96 -> dy = -0.12 (negative!) -> LEFT of screen!
+      // Road/curb is at y > +0.96 -> dy > 0 -> RIGHT of screen!
+      // So +screenX ALWAYS aligns with +Y_local (rotated by yaw)!
+      const rX = sinY;
+      const rY = cosY;
+      const rZ = 0;
+
+      // Apply pitch around right axis
+      const fX = fX0 * cosP;
+      const fY = fY0 * cosP;
+      const fZ = sinP; // negative when pitched down
+
+      const uX = -fX0 * sinP;
+      const uY = -fY0 * sinP;
+      const uZ = cosP;
+
+      const focal = w * 1.18;
+      const cxScreen = w * 0.5;
+      const cyScreen = h * 0.46;
+
+      function projectLocal(lx, ly, lz) {
+        const dx = lx - camX;
+        const dy = ly - camY;
+        const dz = lz - camZ;
+        const depth = dx * fX + dy * fY + dz * fZ;
+        if (depth <= 0.12) return null;
+        const rx = dx * rX + dy * rY + dz * rZ;
+        const uy = dx * uX + dy * uY + dz * uZ;
+        return {
+          x: cxScreen + (rx / depth) * focal,
+          y: cyScreen - (uy / depth) * focal,
+          depth
+        };
+      }
+
+      function projectWorld(wx, wy, wz = 0) {
+        const loc = worldToLocal(car, wx, wy);
+        return projectLocal(loc.x, loc.y, wz);
+      }
+
+      // Compute horizon Y on screen
+      const horizonY = cyScreen - (-sinP / cosP) * focal;
+
+      // 1. SKY & HORIZON
+      const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(10, horizonY));
+      skyGrad.addColorStop(0, '#c8dff2');
+      skyGrad.addColorStop(1, '#e8f1f8');
+      ctx.fillStyle = skyGrad;
+      ctx.fillRect(0, 0, w, Math.max(0, horizonY + 2));
+
+      // Subtle distant buildings/trees strip on horizon
+      if (horizonY > 0 && horizonY < h) {
+        ctx.fillStyle = '#9aa8b8';
+        ctx.fillRect(0, horizonY - 8, w, 9);
+      }
+
+      // 2. DAYLIGHT TEXTURED ASPHALT
+      const pat = ctx.createPattern(asphaltPatternCanvas, 'repeat');
+      ctx.fillStyle = pat || '#b8b0a2';
+      ctx.fillRect(0, Math.max(0, horizonY), w, h - Math.max(0, horizonY));
+
+      // Helper to draw a world-space ground quad clipped cleanly against near plane
+      function drawGroundQuad(ptsWorld, fillStyle) {
+        // Clip polygon in camera space (depth >= 0.20)
+        const camPts = ptsWorld.map(p => {
+          const loc = worldToLocal(car, p.x, p.y);
+          const dx = loc.x - camX, dy = loc.y - camY, dz = 0 - camZ;
+          return {
+            rx: dx * rX + dy * rY + dz * rZ,
+            uy: dx * uX + dy * uY + dz * uZ,
+            depth: dx * fX + dy * fY + dz * fZ
+          };
+        });
+        const clipped = clipNearPlane(camPts, 0.22);
+        if (clipped.length < 3) return;
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        clipped.forEach((p, i) => {
+          const sx = cxScreen + (p.rx / p.depth) * focal;
+          const sy = cyScreen - (p.uy / p.depth) * focal;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 3. CONCRETE CURB & SIDEWALK (y = 2.95 to 5.5)
+      drawGroundQuad([
+        { x: -18, y: BAY.curbY },
+        { x: 24, y: BAY.curbY },
+        { x: 24, y: 5.5 },
+        { x: -18, y: 5.5 }
+      ], '#cfd3d6');
+
+      // Curb darker bevel edge
+      drawGroundQuad([
+        { x: -18, y: BAY.curbY },
+        { x: 24, y: BAY.curbY },
+        { x: 24, y: BAY.curbY + 0.14 },
+        { x: -18, y: BAY.curbY + 0.14 }
+      ], '#8c9298');
+
+      // 4. 100% SOLID FILLED BRIGHT YELLOW STRIP (#f5c418) from y = 2.35 to 2.95
+      drawGroundQuad([
+        { x: BAY.rearX - 0.3, y: BAY.yellowY1 },
+        { x: BAY.frontX + 0.3, y: BAY.yellowY1 },
+        { x: BAY.frontX + 0.3, y: BAY.yellowY2 },
+        { x: BAY.rearX - 0.3, y: BAY.yellowY2 }
+      ], '#f5c418');
+
+      // 5. WHITE BOUNDARY LINE (y = -0.07 to +0.07, 14cm wide, off-white #f2efe8)
+      drawGroundQuad([
+        { x: -12, y: BAY.whiteY - 0.07 },
+        { x: 20, y: BAY.whiteY - 0.07 },
+        { x: 20, y: BAY.whiteY + 0.07 },
+        { x: -12, y: BAY.whiteY + 0.07 }
+      ], '#f2efe8');
+
+      // Bay front/rear dashed transverse lines
+      drawGroundQuad([
+        { x: BAY.rearX - 0.04, y: 0 },
+        { x: BAY.rearX + 0.04, y: 0 },
+        { x: BAY.rearX + 0.04, y: BAY.curbY },
+        { x: BAY.rearX - 0.04, y: BAY.curbY }
+      ], 'rgba(242, 239, 232, 0.55)');
+
+      // 6. TRAFFIC CONES (Sorted far to near)
+      const coneList = CONES.map(c => {
+        const base = projectWorld(c.x, c.y, 0);
+        const top = projectWorld(c.x, c.y, 0.72);
+        return { c, base, top };
+      }).filter(item => item.base && item.top).sort((a, b) => b.base.depth - a.base.depth);
+
+      for (const { base, top } of coneList) {
+        const ch = Math.max(4, base.y - top.y);
+        const cw = ch * 0.44;
+        // Dark square base
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(base.x - cw * 0.62, base.y - ch * 0.08, cw * 1.24, ch * 0.14);
+        // Orange cone body
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(top.x, top.y);
+        ctx.lineTo(base.x - cw * 0.5, base.y);
+        ctx.lineTo(base.x + cw * 0.5, base.y);
+        ctx.closePath();
+        ctx.fill();
+        // White reflective band
+        ctx.fillStyle = '#f8fafc';
+        ctx.beginPath();
+        ctx.moveTo(top.x - cw * 0.18, top.y + ch * 0.35);
+        ctx.lineTo(top.x + cw * 0.18, top.y + ch * 0.35);
+        ctx.lineTo(top.x + cw * 0.30, top.y + ch * 0.60);
+        ctx.lineTo(top.x - cw * 0.30, top.y + ch * 0.60);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 7. CAR CAST SHADOW ON ASPHALT (soft ground shadow right beside car body)
+      const shRearOut = projectLocal(-0.65, side * 1.05, 0);
+      const shFrontOut = projectLocal(1.40, side * 1.05, 0);
+      const shFrontIn = projectLocal(1.40, side * 0.60, 0);
+      const shRearIn = projectLocal(-0.65, side * 0.60, 0);
+      if (shRearOut && shFrontOut && shFrontIn && shRearIn) {
+        ctx.fillStyle = 'rgba(20, 18, 16, 0.22)';
+        ctx.beginPath();
+        ctx.moveTo(shRearOut.x, shRearOut.y);
+        ctx.lineTo(shFrontOut.x, shFrontOut.y);
+        ctx.lineTo(shFrontIn.x, shFrontIn.y);
+        ctx.lineTo(shRearIn.x, shRearIn.y);
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      // 8. UNIFIED 3D REAR TIRE & WHEEL ARCH (Anchored directly to car body!)
+      // Project exact rear tire points in car-local coordinates:
+      // Outer tire sidewall is at y = side * 0.82 (flush with car body at y = side * 0.84)
+      const tireBot = projectLocal(0.0, side * 0.78, 0.00);
+      const tireTop = projectLocal(0.0, side * 0.78, 0.58);
+      const tireFront = projectLocal(0.28, side * 0.80, 0.28);
+      const tireRear = projectLocal(-0.28, side * 0.80, 0.28);
+
+      if (tireBot && tireTop) {
+        const tireH = Math.max(18, tireBot.y - tireTop.y);
+        const tireW = Math.max(10, tireH * 0.28); // Foreshortened narrow 3D edge-on profile!
+
+        // Realistic soft contact shadow directly on asphalt under tire bottom
+        ctx.fillStyle = 'rgba(15, 15, 15, 0.45)';
+        ctx.beginPath();
+        ctx.ellipse(tireBot.x - side * tireW * 0.15, tireBot.y + 1, tireW * 0.85, Math.max(3, tireH * 0.08), 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Dark wheel-well recess behind tire
+        ctx.fillStyle = '#181a1d';
+        ctx.beginPath();
+        ctx.ellipse(tireBot.x - side * tireW * 0.2, (tireBot.y + tireTop.y) * 0.5, tireW * 0.75, tireH * 0.54, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Tire rubber body (tall, narrow, tucked right into wheel arch)
+        const tx = tireBot.x;
+        const ty = (tireBot.y + tireTop.y) * 0.5;
+        ctx.fillStyle = '#232629';
+        ctx.beginPath();
+        ctx.ellipse(tx, ty, tireW * 0.56, tireH * 0.50, 0, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle tread highlight on outer edge
+        ctx.strokeStyle = '#3a3f45';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Curved metallic silver alloy rim crescent on outer face
+        ctx.fillStyle = '#aeb5bd';
+        ctx.beginPath();
+        ctx.ellipse(tx + side * tireW * 0.12, ty, tireW * 0.24, tireH * 0.30, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#525860';
+        ctx.beginPath();
+        ctx.ellipse(tx + side * tireW * 0.14, ty, tireW * 0.10, tireH * 0.13, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      // 9. UNIFIED 3D WHITE CAR SIDE BODY (Projected through the EXACT SAME camera!)
+      // Car side panel at y = side * 0.84, from x = 1.65 (near mirror) back to x = -0.68 (rear bumper)
+      const bodyTopFront = projectLocal(1.65, side * 0.84, 1.15);
+      const bodyTopRear = projectLocal(-0.68, side * 0.84, 1.05);
+      const bodyBotRear = projectLocal(-0.68, side * 0.84, 0.26);
+      const archRear = projectLocal(-0.30, side * 0.84, 0.24);
+      const archTop = projectLocal(0.00, side * 0.84, 0.62);
+      const archFront = projectLocal(0.32, side * 0.84, 0.22);
+      const bodyBotFront = projectLocal(1.65, side * 0.84, 0.20);
+
+      if (bodyTopFront && bodyTopRear && bodyBotRear && bodyBotFront && archRear && archTop && archFront) {
+        const bodyGrad = ctx.createLinearGradient(
+          side === -1 ? bodyTopRear.x : bodyTopFront.x, 0,
+          side === -1 ? w : 0, 0
+        );
+        bodyGrad.addColorStop(0, '#cfd6de');
+        bodyGrad.addColorStop(0.28, '#e8ecf0');
+        bodyGrad.addColorStop(1, '#dce2e8');
+
+        ctx.fillStyle = bodyGrad;
+        ctx.beginPath();
+        // Outer edge of car body (right side for Left Mirror, left side for Right Mirror)
+        const edgeX = side === -1 ? w + 10 : -10;
+        ctx.moveTo(edgeX, -10);
+        ctx.lineTo(bodyTopFront.x, -10);
+        ctx.lineTo(bodyTopRear.x, bodyTopRear.y);
+        ctx.lineTo(bodyBotRear.x, bodyBotRear.y);
+        ctx.lineTo(archRear.x, archRear.y);
+        // Smooth wheel arch curve over the rear tire!
+        ctx.quadraticCurveTo(archTop.x, archTop.y - 4, archFront.x, archFront.y);
+        ctx.lineTo(bodyBotFront.x, h + 10);
+        ctx.lineTo(edgeX, h + 10);
+        ctx.closePath();
+        ctx.fill();
+
+        // Subtle crisp fender edge line
+        ctx.strokeStyle = 'rgba(100, 116, 139, 0.45)';
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+
+        // Vertical rear door seam
+        const seamTop = projectLocal(0.45, side * 0.84, 1.05);
+        const seamBot = projectLocal(0.45, side * 0.84, 0.22);
+        if (seamTop && seamBot) {
+          ctx.strokeStyle = 'rgba(71, 85, 105, 0.45)';
+          ctx.lineWidth = 1.2;
+          ctx.beginPath();
+          ctx.moveTo(seamTop.x, seamTop.y);
+          ctx.lineTo(seamBot.x, seamBot.y);
+          ctx.stroke();
+        }
+
+        // Sculpted white rear door handle right beside wheel arch
+        const handleP = projectLocal(0.32, side * 0.85, 0.78);
+        if (handleP) {
+          ctx.save();
+          ctx.fillStyle = 'rgba(30, 41, 59, 0.28)';
+          ctx.beginPath();
+          ctx.roundRect(handleP.x - side * 5 - 3, handleP.y - 11, 10, 24, 5);
+          ctx.fill();
+
+          ctx.fillStyle = '#f8fafc';
+          ctx.strokeStyle = '#cbd5e1';
+          ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.roundRect(handleP.x - side * 5 - 4, handleP.y - 12, 9, 22, 4);
+          ctx.fill();
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Subtle vertical "SÜRÜCÜ KURSU" lettering on lower door panel
+        const txtP = projectLocal(0.95, side * 0.84, 0.50);
+        if (txtP) {
+          ctx.save();
+          ctx.translate(txtP.x - side * 14, txtP.y);
+          ctx.rotate(side === -1 ? Math.PI / 2 - 0.12 : -Math.PI / 2 + 0.12);
+          ctx.fillStyle = 'rgba(51, 65, 85, 0.65)';
+          ctx.font = `800 ${Math.max(8, Math.round(w * 0.048))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText('SÜRÜCÜ KURSU', 0, 0);
+          ctx.restore();
+        }
+      }
+
+      // 10. BLIND-SPOT CURVED DOTTED BLACK LINE (Outer ~22% of mirror glass)
+      ctx.save();
+      const bsX = side === -1 ? w * 0.22 : w * 0.78;
+      ctx.strokeStyle = 'rgba(15, 23, 42, 0.72)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([2.5, 6.5]);
+      ctx.beginPath();
+      ctx.moveTo(bsX + side * 6, pad + 4);
+      ctx.quadraticCurveTo(bsX - side * 8, h * 0.5, bsX + side * 5, h - pad - 4);
+      ctx.stroke();
+      ctx.restore();
+
+      // Subtle mirror glass reflection sheen
+      const sheen = ctx.createLinearGradient(0, 0, w, h);
+      sheen.addColorStop(0, 'rgba(255,255,255,0.12)');
+      sheen.addColorStop(0.35, 'rgba(255,255,255,0.0)');
+      sheen.addColorStop(1, 'rgba(0,0,0,0.08)');
+      ctx.fillStyle = sheen;
+      ctx.fillRect(0, 0, w, h);
+
+      ctx.restore();
+
+      // Specular bezel rim
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.roundRect(pad, pad, w - pad * 2, h - pad * 2, rad);
+      ctx.stroke();
+    }
+
+    // Near-plane polygon clipper for 3D ground quads (Sutherland-Hodgman)
+    function clipNearPlane(pts, nearZ) {
+      const out = [];
+      for (let i = 0; i < pts.length; i++) {
+        const a = pts[i];
+        const b = pts[(i + 1) % pts.length];
+        const aIn = a.depth >= nearZ;
+        const bIn = b.depth >= nearZ;
+        if (aIn) out.push(a);
+        if (aIn !== bIn) {
+          const t = (nearZ - a.depth) / (b.depth - a.depth);
+          out.push({
+            rx: a.rx + (b.rx - a.rx) * t,
+            uy: a.uy + (b.uy - a.uy) * t,
+            depth: nearZ
+          });
+        }
+      }
+      return out;
+    }
+
+    // =========================================================================
+    // 9. RIGHT REAR QUARTER WINDOW RENDERER (SAĞ ARKA KELEBEK CAM)
+    // =========================================================================
+    function drawQuarterWindow(car) {
+      const canvas = el.canvasQuarter;
+      const { w, h } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+
+      // Dark interior / C-pillar surround
+      ctx.fillStyle = '#090d16';
+      ctx.fillRect(0, 0, w, h);
+
+      // Quarter-window trapezoid: TOP edge LONG, BOTTOM edge SHORT (`\` sloped C-pillar)
+      const topY = h * 0.10;
+      const botY = h * 0.88;
+      const topLeftX = w * 0.12;
+      const botLeftX = w * 0.28;
+
+      // Clip exterior view strictly inside the quarter-window trapezoid
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(topLeftX, topY);
+      ctx.lineTo(w, topY);
+      ctx.lineTo(w, botY);
+      ctx.lineTo(botLeftX, botY);
+      ctx.closePath();
+      ctx.clip();
+
+      // Daylight sky, concrete curb, solid yellow strip & textured asphalt
+      ctx.fillStyle = '#dbeafe';
+      ctx.fillRect(0, 0, w, h * 0.38);
+
+      ctx.fillStyle = '#d1d5db';
+      ctx.fillRect(0, h * 0.38, w, h * 0.10);
+
+      // 100% SOLID FILLED bright yellow strip (#f5c418)
+      ctx.fillStyle = '#f5c418';
+      ctx.fillRect(0, h * 0.48, w, h * 0.15);
+
+      const pat = ctx.createPattern(asphaltPatternCanvas, 'repeat');
+      ctx.fillStyle = pat || '#b8b0a2';
+      ctx.fillRect(0, h * 0.63, w, h * 0.37);
+
+      // Compute Cone #1 position correlated directly with IDEAL_STOP_X
+      const loc = worldToLocal(car, 6.40, 0.00);
+      const idealLocX = 6.40 - IDEAL_STOP_X; // -0.15 m at ideal stop
+      const delta = idealLocX - loc.x;       // <0 approaching, 0 ideal, >0 passed
+
+      const coneY = h * 0.80;
+      const ch = h * 0.44;
+      const cw = ch * 0.48;
+
+      // C-pillar X coordinate at cone's mid-height
+      const midFrac = ((coneY - ch * 0.45) - topY) / (botY - topY);
+      const pillarEdgeX = topLeftX + (botLeftX - topLeftX) * midFrac;
+
+      // At delta === 0, cone is half behind the `\` C-pillar ("kaybolmaya ramak kala")
+      const pxPerMeter = w * 0.34;
+      const coneX = pillarEdgeX + cw * 0.08 - delta * pxPerMeter;
+
+      if (loc.y > 0 && coneX > -cw && coneX < w + cw) {
+        // Cone base
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(coneX - cw * 0.62, coneY - ch * 0.08, cw * 1.24, ch * 0.12);
+
+        // Orange cone body
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(coneX, coneY - ch);
+        ctx.lineTo(coneX - cw * 0.5, coneY);
+        ctx.lineTo(coneX + cw * 0.5, coneY);
+        ctx.closePath();
+        ctx.fill();
+
+        // White reflective band
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(coneX - cw * 0.28, coneY - ch * 0.54, cw * 0.56, ch * 0.17);
+
+        // "1" number label
+        ctx.fillStyle = '#0f172a';
+        ctx.font = `900 ${Math.max(10, Math.round(h * 0.12))}px Inter, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.fillText('1', coneX, coneY - ch * 0.41);
+      }
+
+      ctx.restore();
+
+      // Dashed amber reference line along the `\` sloped C-pillar edge
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(topLeftX, topY);
+      ctx.lineTo(botLeftX, botY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // =========================================================================
+    // 10. MAIN VIEW RENDERER: 3D COCKPIT (SÜRÜCÜ GÖZÜ) & TOP-DOWN (KUŞBAKIŞI)
+    // =========================================================================
+    function drawCockpit(car) {
+      const canvas = el.canvasMain;
+      const { w, h } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+
+      // Forward-looking 3D camera from driver's eye
+      const camX = 1.25;
+      const camY = -0.35;
+      const camZ = 1.26;
+      const pitch = -6 * Math.PI / 180;
+      const cosP = Math.cos(pitch), sinP = Math.sin(pitch);
+      const focal = w * 0.68;
+      const cxS = w * 0.5;
+      const cyS = h * 0.40;
+
+      // Forward (+X), Right (+Y), Up (+Z)
+      const fX = cosP, fZ = sinP;
+      const uX = -sinP, uZ = cosP;
+
+      function projWorld(wx, wy, wz = 0) {
+        const loc = worldToLocal(car, wx, wy);
+        const dx = loc.x - camX;
+        const dy = loc.y - camY;
+        const dz = wz - camZ;
+        const depth = dx * fX + dz * fZ;
+        if (depth <= 0.15) return null;
+        const rx = dy;
+        const uy = dx * uX + dz * uZ;
+        return {
+          x: cxS + (rx / depth) * focal,
+          y: cyS - (uy / depth) * focal,
+          depth
+        };
+      }
+
+      function drawGroundQuad(ptsWorld, fillStyle) {
+        const camPts = ptsWorld.map(p => {
+          const loc = worldToLocal(car, p.x, p.y);
+          const dx = loc.x - camX, dy = loc.y - camY, dz = -camZ;
+          return {
+            rx: dy,
+            uy: dx * uX + dz * uZ,
+            depth: dx * fX + dz * fZ
+          };
+        });
+        const clipped = clipNearPlane(camPts, 0.25);
+        if (clipped.length < 3) return;
+        ctx.fillStyle = fillStyle;
+        ctx.beginPath();
+        clipped.forEach((p, i) => {
+          const sx = cxS + (p.rx / p.depth) * focal;
+          const sy = cyS - (p.uy / p.depth) * focal;
+          if (i === 0) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        });
+        ctx.closePath();
+        ctx.fill();
+      }
+
+      const horizonY = cyS - (-sinP / cosP) * focal;
+
+      // Sky
+      const sky = ctx.createLinearGradient(0, 0, 0, Math.max(10, horizonY));
+      sky.addColorStop(0, '#93c5fd');
+      sky.addColorStop(1, '#e0f2fe');
+      ctx.fillStyle = sky;
+      ctx.fillRect(0, 0, w, Math.max(0, horizonY + 2));
+
+      // Asphalt
+      const pat = ctx.createPattern(asphaltPatternCanvas, 'repeat');
+      ctx.fillStyle = pat || '#b8b0a2';
+      ctx.fillRect(0, Math.max(0, horizonY), w, h - Math.max(0, horizonY));
+
+      // Curb
+      drawGroundQuad([
+        { x: -10, y: BAY.curbY },
+        { x: 40, y: BAY.curbY },
+        { x: 40, y: 7.0 },
+        { x: -10, y: 7.0 }
+      ], '#cfd3d6');
+      drawGroundQuad([
+        { x: -10, y: BAY.curbY },
+        { x: 40, y: BAY.curbY },
+        { x: 40, y: BAY.curbY + 0.14 },
+        { x: -10, y: BAY.curbY + 0.14 }
+      ], '#8c9298');
+
+      // 100% SOLID FILLED BRIGHT YELLOW STRIP
+      drawGroundQuad([
+        { x: BAY.rearX - 0.3, y: BAY.yellowY1 },
+        { x: BAY.frontX + 0.3, y: BAY.yellowY1 },
+        { x: BAY.frontX + 0.3, y: BAY.yellowY2 },
+        { x: BAY.rearX - 0.3, y: BAY.yellowY2 }
+      ], '#f5c418');
+
+      // White line
+      drawGroundQuad([
+        { x: -10, y: BAY.whiteY - 0.07 },
+        { x: 40, y: BAY.whiteY - 0.07 },
+        { x: 40, y: BAY.whiteY + 0.07 },
+        { x: -10, y: BAY.whiteY + 0.07 }
+      ], '#f2efe8');
+
+      // Cones
+      const conesProj = CONES.map(c => ({
+        c,
+        base: projWorld(c.x, c.y, 0),
+        top: projWorld(c.x, c.y, 0.72)
+      })).filter(i => i.base && i.top).sort((a, b) => b.base.depth - a.base.depth);
+
+      for (const { c, base, top } of conesProj) {
+        const ch = Math.max(5, base.y - top.y);
+        const cw = ch * 0.46;
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(base.x - cw * 0.6, base.y - ch * 0.08, cw * 1.2, ch * 0.14);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.moveTo(top.x, top.y);
+        ctx.lineTo(base.x - cw * 0.5, base.y);
+        ctx.lineTo(base.x + cw * 0.5, base.y);
+        ctx.closePath();
+        ctx.fill();
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(top.x - cw * 0.22, top.y + ch * 0.38, cw * 0.44, ch * 0.18);
+        if (c.label) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = `900 ${Math.max(9, Math.round(ch * 0.24))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(c.label, top.x, top.y + ch * 0.53);
+        }
+      }
+
+      // Car White Hood
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.moveTo(w * 0.10, h * 0.78);
+      ctx.quadraticCurveTo(w * 0.5, h * 0.68, w * 0.90, h * 0.78);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Dashboard
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.moveTo(0, h * 0.79);
+      ctx.quadraticCurveTo(w * 0.30, h * 0.70, w * 0.52, h * 0.78);
+      ctx.lineTo(w, h * 0.80);
+      ctx.lineTo(w, h);
+      ctx.lineTo(0, h);
+      ctx.closePath();
+      ctx.fill();
+
+      // Rotating Cockpit Steering Wheel (Left side)
+      ctx.save();
+      const swX = w * 0.28;
+      const swY = h * 0.91;
+      const swR = Math.min(w, h) * 0.20;
+      ctx.translate(swX, swY);
+      ctx.rotate(car.steer * 540 * Math.PI / 180);
+      ctx.strokeStyle = '#1e293b';
+      ctx.lineWidth = swR * 0.22;
+      ctx.beginPath();
+      ctx.arc(0, 0, swR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.strokeStyle = '#475569';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      // Top yellow marker
+      ctx.fillStyle = '#f5c418';
+      ctx.fillRect(-swR * 0.09, -swR * 1.11, swR * 0.18, swR * 0.22);
+      // Spokes
+      ctx.strokeStyle = '#334155';
+      ctx.lineWidth = swR * 0.16;
+      ctx.beginPath();
+      ctx.moveTo(-swR * 0.88, 0);
+      ctx.lineTo(swR * 0.88, 0);
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, swR * 0.88);
+      ctx.stroke();
+      ctx.fillStyle = '#0f172a';
+      ctx.beginPath();
+      ctx.arc(0, 0, swR * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    function drawTopDown(car) {
+      const canvas = el.canvasMain;
+      const { w, h } = resizeCanvas(canvas);
+      const ctx = canvas.getContext('2d');
+
+      // World bounds: x in [-2.0, 11.0] (13m), y in [-3.2, 4.2] (7.4m)
+      const minX = -2.0, maxX = 11.0;
+      const minY = -3.2, maxY = 4.2;
+      const scale = Math.min(w / (maxX - minX), h / (maxY - minY));
+      const ox = (w - (maxX - minX) * scale) / 2 - minX * scale;
+      const oy = (h - (maxY - minY) * scale) / 2 - minY * scale;
+
+      ctx.save();
+      ctx.fillStyle = '#b8b0a2';
+      ctx.fillRect(0, 0, w, h);
+      ctx.translate(ox, oy);
+      ctx.scale(scale, scale);
+
+      // Asphalt grain
+      const pat = ctx.createPattern(asphaltPatternCanvas, 'repeat');
+      if (pat) {
+        ctx.save();
+        ctx.scale(1 / scale, 1 / scale);
+        ctx.fillStyle = pat;
+        ctx.fillRect(minX * scale, minY * scale, (maxX - minX) * scale, (maxY - minY) * scale);
+        ctx.restore();
+      }
+
+      // Concrete curb
+      ctx.fillStyle = '#cfd3d6';
+      ctx.fillRect(minX, BAY.curbY, maxX - minX, 2.0);
+      ctx.fillStyle = '#8c9298';
+      ctx.fillRect(minX, BAY.curbY, maxX - minX, 0.12);
+
+      // 100% SOLID FILLED BRIGHT YELLOW STRIP (#f5c418)
+      ctx.fillStyle = '#f5c418';
+      ctx.fillRect(BAY.rearX, BAY.yellowY1, BAY.frontX - BAY.rearX, BAY.yellowY2 - BAY.yellowY1);
+
+      // White boundary line
+      ctx.fillStyle = '#f2efe8';
+      ctx.fillRect(minX, BAY.whiteY - 0.06, maxX - minX, 0.12);
+
+      // Bay side dashed lines
+      ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+      ctx.lineWidth = 0.05;
+      ctx.setLineDash([0.18, 0.18]);
+      ctx.beginPath();
+      ctx.moveTo(BAY.rearX, 0); ctx.lineTo(BAY.rearX, BAY.curbY);
+      ctx.moveTo(BAY.frontX, 0); ctx.lineTo(BAY.frontX, BAY.curbY);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Trail
+      if (state.trail.length > 1) {
+        ctx.strokeStyle = 'rgba(37, 99, 235, 0.5)';
+        ctx.lineWidth = 0.08;
+        ctx.beginPath();
+        state.trail.forEach((p, i) => i === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+        ctx.stroke();
+      }
+
+      // Cones
+      for (const c of CONES) {
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(c.x - 0.13, c.y - 0.13, 0.26, 0.26);
+        ctx.fillStyle = '#f97316';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 0.11, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(c.x, c.y, 0.055, 0, Math.PI * 2);
+        ctx.fill();
+        if (c.label) {
+          ctx.fillStyle = '#0f172a';
+          ctx.font = 'bold 0.28px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.fillText(c.label, c.x, c.y - 0.20);
+        }
+      }
+
+      // Draw Car
+      ctx.save();
+      ctx.translate(car.x, car.y);
+      ctx.rotate(car.theta);
+
+      // Wheels
+      const wheelAng = car.steer * CAR_SPEC.deltaMax;
+      const drawW = (wx, wy, ang) => {
+        ctx.save();
+        ctx.translate(wx, wy);
+        ctx.rotate(ang);
+        ctx.fillStyle = '#111827';
+        ctx.fillRect(-0.32, -0.11, 0.64, 0.22);
+        ctx.restore();
+      };
+      drawW(0, -CAR_SPEC.wheelY, 0);
+      drawW(0, CAR_SPEC.wheelY, 0);
+      drawW(CAR_SPEC.wheelbase, -CAR_SPEC.wheelY, wheelAng);
+      drawW(CAR_SPEC.wheelbase, CAR_SPEC.wheelY, wheelAng);
+
+      // White Car Body
+      ctx.fillStyle = '#f1f5f9';
+      ctx.strokeStyle = '#64748b';
+      ctx.lineWidth = 0.06;
+      ctx.beginPath();
+      ctx.roundRect(CAR_SPEC.rearBumper, -CAR_SPEC.halfW, CAR_SPEC.length, CAR_SPEC.width, 0.32);
+      ctx.fill();
+      ctx.stroke();
+
+      // Windshield & Roof
+      ctx.fillStyle = '#1e293b';
+      ctx.beginPath();
+      ctx.roundRect(0.15, -CAR_SPEC.halfW + 0.14, 1.95, CAR_SPEC.width - 0.28, 0.22);
+      ctx.fill();
+      ctx.fillStyle = '#e2e8f0';
+      ctx.beginPath();
+      ctx.roundRect(0.35, -CAR_SPEC.halfW + 0.20, 1.15, CAR_SPEC.width - 0.40, 0.14);
+      ctx.fill();
+
+      // Side Mirrors
+      ctx.fillStyle = '#f59e0b';
+      ctx.fillRect(1.95, -CAR_SPEC.halfW - 0.14, 0.16, 0.14);
+      ctx.fillRect(1.95, CAR_SPEC.halfW, 0.16, 0.14);
+
+      ctx.restore();
+      ctx.restore();
+    }
+
+    // =========================================================================
+    // 11. UI UPDATES, TOASTS, SENSORS & EVALUATION
+    // =========================================================================
+    function showToast(msg, type = 'info', duration = 2600) {
+      el.canvasToast.textContent = msg;
+      el.canvasToast.className = `canvas-toast show ${type}`;
+      clearTimeout(state.toastTimer);
+      state.toastTimer = setTimeout(() => {
+        el.canvasToast.classList.remove('show');
+      }, duration);
+    }
+
+    function updateDriveButtonsUI() {
+      const dir = state.car.driveDir;
+      if (dir === 1) {
+        el.btnForward.textContent = '🛑 DUR';
+        el.btnForward.className = 'drive-btn fwd stop-active';
+        el.btnReverse.textContent = '⬇️ GERİ GEL';
+        el.btnReverse.className = 'drive-btn rev';
+      } else if (dir === -1) {
+        el.btnReverse.textContent = '🛑 DUR';
+        el.btnReverse.className = 'drive-btn rev stop-active';
+        el.btnForward.textContent = '⬆️ İLERİ GİT';
+        el.btnForward.className = 'drive-btn fwd';
+      } else {
+        el.btnForward.textContent = '⬆️ İLERİ GİT';
+        el.btnForward.className = 'drive-btn fwd';
+        el.btnReverse.textContent = '⬇️ GERİ GEL';
+        el.btnReverse.className = 'drive-btn rev';
+      }
+    }
+
+    function updateSteerUI() {
+      const s = state.car.steer;
+      const deg = Math.round(s * 540);
+      el.wheelSvg.style.transform = `rotate(${deg}deg)`;
+      if (s > 0.85) el.steerReadout.textContent = `Tam Sağ (+${deg}°)`;
+      else if (s < -0.85) el.steerReadout.textContent = `Tam Sol (${deg}°)`;
+      else if (Math.abs(s) < 0.08) el.steerReadout.textContent = 'Düz (0°)';
+      else el.steerReadout.textContent = `${deg > 0 ? '+' : ''}${deg}°`;
+
+      el.btnSteerLeft.classList.toggle('active', state.car.targetSteer <= -0.95);
+      el.btnSteerStraight.classList.toggle('active', Math.abs(state.car.targetSteer) < 0.08);
+      el.btnSteerRight.classList.toggle('active', state.car.targetSteer >= 0.95);
+    }
+
+    function updateMirrorBadges() {
+      const down = state.car.mirrorsDown;
+      el.btnMirrors.textContent = down ? '🪞 Aynaları Kaldır' : '🪞 Aynaları İndir';
+      el.btnMirrors.classList.toggle('on', down);
+      el.badgeLeftMirror.textContent = down ? '⬇ Aşağı İndirildi' : 'Normal Açı';
+      el.badgeRightMirror.textContent = down ? '⬇ Aşağı İndirildi' : 'Normal Açı';
+      el.badgeLeftMirror.className = down ? 'badge emerald' : 'badge';
+      el.badgeRightMirror.className = down ? 'badge emerald' : 'badge';
+    }
+
+    function updateSensorsAndGuide() {
+      if (state.mode !== 'sim') return;
+      el.guideContainer.style.display = state.guideOn ? 'flex' : 'none';
+      if (!state.guideOn) return;
+
+      const car = state.car;
+      const lrw = localToWorld(car, 0, -CAR_SPEC.wheelY);
+      const rrw = localToWorld(car, 0, CAR_SPEC.wheelY);
+      const rfw = localToWorld(car, CAR_SPEC.wheelbase, CAR_SPEC.wheelY);
+      const deg = (car.theta * 180 / Math.PI);
+
+      // 1. Quarter window
+      const inQuarter = Math.abs(car.x - IDEAL_STOP_X) <= 0.25 && Math.abs(deg) < 8;
+      el.sensQuarter.className = inQuarter ? 'sensor-pill ok' : 'sensor-pill';
+      el.sensQuarter.querySelector('.st').textContent = inQuarter ? '✓ Tam Hizada!' : (car.x < IDEAL_STOP_X - 0.25 ? 'İlerle...' : 'Geçtin');
+
+      // 2. Left Rear Tire vs White Line
+      const lrwCrossed = lrw.y >= 0.00 && lrw.y <= 0.22 && deg < -35;
+      el.sensLeftRear.className = lrwCrossed ? 'sensor-pill ok' : (lrw.y > 0.22 ? 'sensor-pill warn' : 'sensor-pill');
+      el.sensLeftRear.querySelector('.st').textContent = lrw.y < 0 ? 'Çizgi dışında' : (lrwCrossed ? '✓ Çizgiyi Geçti!' : 'İçeride');
+
+      // 3. Right Rear Tire vs Yellow Strip
+      const rrOnYellow = rrw.y >= BAY.yellowY1 && rrw.y <= BAY.yellowY2;
+      el.sensRightRear.className = rrOnYellow ? 'sensor-pill ok' : 'sensor-pill';
+      el.sensRightRear.querySelector('.st').textContent = rrOnYellow ? '✓ Sarı Şeritte' : 'Sarı şerit dışı';
+
+      // 4. Right Front Tire & Parallelism
+      const rfOnYellow = rfw.y >= BAY.yellowY1 && rfw.y <= BAY.yellowY2;
+      const parallel = Math.abs(deg) <= 4.5;
+      el.sensRightFront.className = (rfOnYellow && parallel) ? 'sensor-pill ok' : 'sensor-pill';
+      el.sensRightFront.querySelector('.st').textContent = `${rfOnYellow ? '✓ Sarı' : 'Dış'} | ${deg.toFixed(1)}°`;
+
+      // Dynamic step guidance
+      let txt = '';
+      if (car.y < -0.5 && car.x < 6.30) {
+        txt = 'Adım 1: Sağ arka kelebek camda 1 numaralı duba kaybolmak üzereyken DUR.';
+      } else if (car.y < -0.5 && !car.mirrorsDown) {
+        txt = 'Adım 2: Harika! Şimdi Aynaları İndir, direksiyonu TAM SAĞA kır ve GERİ GEL.';
+      } else if (lrw.y < 0.01 && car.steer > 0.5) {
+        txt = 'Adım 3: Sol aynana bak! Sol arka teker beyaz çizgiyi geçer geçmez DUR.';
+      } else if (lrw.y >= 0.01 && car.steer >= -0.5 && Math.abs(deg) > 10) {
+        txt = 'Adım 4: Sol arka teker beyaz çizgiyi geçti! Direksiyonu TAM SOLA kır ve GERİ GEL.';
+      } else if (rrOnYellow && rfOnYellow && parallel) {
+        txt = '✅ Mükemmel! İki sağ teker sarı şeritte ve araç paralel. "Parkı Bitir" tuşuna bas!';
+      } else {
+        txt = 'Adım 4: Tam sol ile geri gelerek sağ iki tekeri sarı şeride oturt ve paralel olunca DUR.';
+      }
+      el.guideText.textContent = txt;
+    }
+
+    function evaluateParking() {
+      const car = state.car;
+      car.driveDir = 0;
+      updateDriveButtonsUI();
+
+      const rrw = localToWorld(car, 0, CAR_SPEC.wheelY);
+      const rfw = localToWorld(car, CAR_SPEC.wheelbase, CAR_SPEC.wheelY);
+      const lrw = localToWorld(car, 0, -CAR_SPEC.wheelY);
+      const lfw = localToWorld(car, CAR_SPEC.wheelbase, -CAR_SPEC.wheelY);
+      const deg = Math.abs(car.theta * 180 / Math.PI);
+
+      const rrOk = rrw.y >= BAY.yellowY1 - 0.05 && rrw.y <= BAY.yellowY2 + 0.05;
+      const rfOk = rfw.y >= BAY.yellowY1 - 0.05 && rfw.y <= BAY.yellowY2 + 0.05;
+      const insideWhite = lrw.y >= -0.05 && lfw.y >= -0.05;
+      const parallelOk = deg <= 5.5;
+      const noCrash = !state.crashed;
+
+      const passed = rrOk && rfOk && insideWhite && parallelOk && noCrash;
+
+      el.modalTitle.textContent = passed ? '🎉 Park Başarılı! (Geçtin)' : '⚠️ Park Tamamlanamadı';
+      el.modalBody.innerHTML = `
+        <div class="score-item"><span>Sağ Arka Teker Sarı Şeritte</span><b style="color:${rrOk ? '#34d399' : '#f87171'}">${rrOk ? '✓ Evet' : '✗ Hayır'}</b></div>
+        <div class="score-item"><span>Sağ Ön Teker Sarı Şeritte</span><b style="color:${rfOk ? '#34d399' : '#f87171'}">${rfOk ? '✓ Evet' : '✗ Hayır'}</b></div>
+        <div class="score-item"><span>Araç Beyaz Çizgi İçinde</span><b style="color:${insideWhite ? '#34d399' : '#f87171'}">${insideWhite ? '✓ Evet' : '✗ Hayır'}</b></div>
+        <div class="score-item"><span>Kaldırıma Paralellik (${deg.toFixed(1)}°)</span><b style="color:${parallelOk ? '#34d399' : '#f87171'}">${parallelOk ? '✓ Paralel' : '✗ Eğik'}</b></div>
+        <div class="score-item"><span>Duba / Kaldırım Teması</span><b style="color:${noCrash ? '#34d399' : '#f87171'}">${noCrash ? '✓ Temas Yok' : '✗ Temas Var'}</b></div>
+      `;
+      el.resultModal.classList.remove('hidden');
+    }
+
+    // =========================================================================
+    // 12. QUIZ MODE UI & LOGIC
+    // =========================================================================
+    function setMirrorHighlight(focus) {
+      el.cardLeftMirror.classList.toggle('highlight', focus === 'left');
+      el.cardRightMirror.classList.toggle('highlight', focus === 'right');
+      el.cardQuarter.classList.toggle('highlight', focus === 'quarter');
+    }
+
+    function renderQuizPanel() {
+      if (state.mode !== 'quiz') return;
+
+      if (state.quizDone) {
+        setMirrorHighlight(null);
+        el.quizBody.innerHTML = `
+          <div class="quiz-q" style="border-color:#34d399; background:rgba(16,185,129,0.12); text-align:center;">
+            <div style="font-size:26px;">🎉</div>
+            <div style="font-size:15px; font-weight:800; color:#6ee7b7; margin-top:4px;">İnteraktif Test Tamamlandı!</div>
+            <div style="font-size:12px; color:#cbd5e1; margin-top:4px;">Toplam Hata: <b>${state.quizErrors}</b> — Şimdi Sürüş Simülasyonu modunda kendin deneyebilirsin!</div>
+            <div style="display:flex; gap:8px; margin-top:10px; justify-content:center;">
+              <button id="btnQAgain" class="action-btn">↺ Testi Tekrarla</button>
+              <button id="btnQToSim" class="action-btn finish">🎮 Sürüşe Geç</button>
+            </div>
+          </div>
+        `;
+        document.getElementById('btnQAgain').onclick = resetQuiz;
+        document.getElementById('btnQToSim').onclick = () => switchMode('sim');
+        return;
+      }
+
+      if (state.quizIdx === -1) {
+        const nextIdx = QUIZ_DATA.findIndex(q => q.stopT >= state.quizT - 0.001);
+        const focus = nextIdx >= 0 ? QUIZ_DATA[nextIdx].focus : null;
+        setMirrorHighlight(focus);
+        el.quizBody.innerHTML = `
+          <div class="guide-banner">
+            <span>🚗</span>
+            <span>Araç kritik noktaya ilerliyor... Parlayan aynayı/camı dikkatle takip et!</span>
+          </div>
+        `;
+        return;
+      }
+
+      const item = QUIZ_DATA[state.quizIdx];
+      setMirrorHighlight(item.focus);
+
+      el.quizBody.innerHTML = `
+        <div class="quiz-q">
+          <div class="quiz-q-title">${item.title} (${state.quizIdx + 1}/${QUIZ_DATA.length})</div>
+          <div class="quiz-q-text">${item.q}</div>
+        </div>
+        <div class="quiz-opts">
+          ${item.opts.map((o, i) => `<button class="quiz-opt" data-i="${i}">${String.fromCharCode(65 + i)}) ${o.text}</button>`).join('')}
+        </div>
+        <div id="quizFb" class="quiz-fb hidden"></div>
+      `;
+
+      const fb = document.getElementById('quizFb');
+      const btns = el.quizBody.querySelectorAll('.quiz-opt');
+      btns.forEach(btn => {
+        btn.addEventListener('click', () => {
+          const i = parseInt(btn.dataset.i, 10);
+          const opt = item.opts[i];
+          if (opt.ok) {
+            btn.classList.add('correct');
+            btns.forEach(b => b.disabled = true);
+            fb.className = 'quiz-fb ok';
+            fb.textContent = '✅ ' + opt.fb;
+            setTimeout(() => {
+              const next = state.quizIdx + 1;
+              if (next >= QUIZ_DATA.length) {
+                state.quizDone = true;
+                state.quizIdx = -1;
+                state.quizMoving = false;
+              } else {
+                state.quizIdx = -1;
+                state.quizTargetT = QUIZ_DATA[next].stopT;
+                state.quizMoving = true;
+              }
+              renderQuizPanel();
+            }, 1100);
+          } else {
+            state.quizErrors++;
+            btn.classList.add('wrong');
+            fb.className = 'quiz-fb err';
+            fb.textContent = '❌ ' + opt.fb;
+          }
+        });
+      });
+    }
+
+    function resetQuiz() {
+      state.quizT = 0;
+      state.quizTargetT = QUIZ_DATA[0].stopT;
+      state.quizIdx = -1;
+      state.quizMoving = true;
+      state.quizErrors = 0;
+      state.quizDone = false;
+      state.trail = [];
+      renderQuizPanel();
+    }
+
+    // =========================================================================
+    // 13. MODE SWITCHING & RESET
+    // =========================================================================
+    function resetSim() {
+      state.car.x = START_POSE.x;
+      state.car.y = START_POSE.y;
+      state.car.theta = START_POSE.theta;
+      state.car.steer = 0;
+      state.car.targetSteer = 0;
+      state.car.driveDir = 0;
+      state.car.mirrorsDown = false;
+      state.car.mirrorAnim = 0;
+      state.crashed = false;
+      state.crashMsg = '';
+      state.trail = [];
+      setMirrorHighlight(null);
+      updateDriveButtonsUI();
+      updateSteerUI();
+      updateMirrorBadges();
+      updateSensorsAndGuide();
+    }
+
+    function switchMode(mode) {
+      state.mode = mode;
+      el.tabSim.classList.toggle('active', mode === 'sim');
+      el.tabQuiz.classList.toggle('active', mode === 'quiz');
+      el.tabWatch.classList.toggle('active', mode === 'watch');
+
+      el.panelSim.classList.toggle('hidden', mode !== 'sim');
+      el.panelQuiz.classList.toggle('hidden', mode !== 'quiz');
+      el.panelWatch.classList.toggle('hidden', mode !== 'watch');
+
+      setMirrorHighlight(null);
+      if (mode === 'sim') {
+        resetSim();
+      } else if (mode === 'quiz') {
+        resetQuiz();
+      } else if (mode === 'watch') {
+        state.watchT = 0;
+        state.watchPlaying = true;
+        state.trail = [];
+        el.btnWatchPlay.textContent = '⏸ Duraklat';
+      }
+    }
+
+    // =========================================================================
+    // 14. MAIN SIMULATION LOOP
+    // =========================================================================
+    function tick(ts) {
+      if (!state.lastTime) state.lastTime = ts;
+      const dt = Math.min(0.05, (ts - state.lastTime) / 1000);
+      state.lastTime = ts;
+
+      if (state.mode === 'sim') {
+        // Smooth steering & mirror animation
+        const steerDiff = state.car.targetSteer - state.car.steer;
+        state.car.steer += steerDiff * Math.min(1, dt * 10);
+        const mTarget = state.car.mirrorsDown ? 1 : 0;
+        state.car.mirrorAnim += (mTarget - state.car.mirrorAnim) * Math.min(1, dt * 6);
+
+        if (state.car.driveDir !== 0 && !state.crashed) {
+          const speed = state.slowSpeed ? 0.75 : 1.25;
+          const v = state.car.driveDir * speed;
+          const delta = state.car.steer * CAR_SPEC.deltaMax;
+
+          const nextX = state.car.x + v * Math.cos(state.car.theta) * dt;
+          const nextY = state.car.y + v * Math.sin(state.car.theta) * dt;
+          const nextTheta = state.car.theta + (v / CAR_SPEC.wheelbase) * Math.tan(delta) * dt;
+
+          // Keep within road bounds
+          if (nextX > -1.5 && nextX < 10.5 && nextY > -2.8) {
+            state.car.x = nextX;
+            state.car.y = nextY;
+            state.car.theta = nextTheta;
+          }
+
+          const col = checkCollisions(state.car);
+          if (col.hit) {
+            state.crashed = true;
+            state.car.driveDir = 0;
+            updateDriveButtonsUI();
+            showToast('💥 ' + col.msg + ' Sıfırla tuşuna basıp tekrar dene.', 'danger', 4500);
+          }
+
+          if (state.trail.length === 0 || Math.hypot(state.car.x - state.trail[state.trail.length - 1].x, state.car.y - state.trail[state.trail.length - 1].y) > 0.12) {
+            state.trail.push({ x: state.car.x, y: state.car.y });
+            if (state.trail.length > 260) state.trail.shift();
+          }
+        }
+        updateSteerUI();
+        updateSensorsAndGuide();
+      } else if (state.mode === 'quiz') {
+        if (state.quizMoving && state.quizIdx === -1 && !state.quizDone) {
+          state.quizT += dt * 0.065 * state.quizSpeed;
+          if (state.quizT >= state.quizTargetT) {
+            state.quizT = state.quizTargetT;
+            state.quizMoving = false;
+            state.quizIdx = QUIZ_DATA.findIndex(q => Math.abs(q.stopT - state.quizTargetT) < 0.002);
+            renderQuizPanel();
+          }
+        }
+        const p = AUTO_PATH.sample(state.quizT);
+        Object.assign(state.car, p);
+        updateMirrorBadges();
+      } else if (state.mode === 'watch') {
+        if (state.watchPlaying) {
+          state.watchT += dt * 0.06 * state.watchSpeed;
+          if (state.watchT >= 1) {
+            state.watchT = 1;
+            state.watchPlaying = false;
+            el.btnWatchPlay.textContent = '↺ Tekrar İzle';
+          }
+        }
+        const p = AUTO_PATH.sample(state.watchT);
+        Object.assign(state.car, p);
+        el.watchSlider.value = Math.round(state.watchT * 1000);
+        el.watchPct.textContent = Math.round(state.watchT * 100) + '%';
+        el.watchStepText.textContent = WATCH_STEPS[p.step] || WATCH_STEPS[0];
+        updateMirrorBadges();
+      }
+
+      // Render all 4 canvases
+      if (state.view === 'cockpit') drawCockpit(state.car);
+      else drawTopDown(state.car);
+
+      drawSideMirror(el.canvasLeftMirror, state.car, -1);
+      drawSideMirror(el.canvasRightMirror, state.car, +1);
+      drawQuarterWindow(state.car);
+
+      requestAnimationFrame(tick);
+    }
+
+    // =========================================================================
+    // 15. EVENT LISTENERS
+    // =========================================================================
+    el.tabSim.onclick = () => switchMode('sim');
+    el.tabQuiz.onclick = () => switchMode('quiz');
+    el.tabWatch.onclick = () => switchMode('watch');
+
+    el.btnViewCockpit.onclick = () => {
+      state.view = 'cockpit';
+      el.btnViewCockpit.classList.add('active');
+      el.btnViewTop.classList.remove('active');
+    };
+    el.btnViewTop.onclick = () => {
+      state.view = 'top';
+      el.btnViewTop.classList.add('active');
+      el.btnViewCockpit.classList.remove('active');
+    };
+
+    el.btnFullscreen.onclick = () => {
+      state.fullscreen = !state.fullscreen;
+      document.body.classList.toggle('fullscreen-cockpit', state.fullscreen);
+      el.btnFullscreen.textContent = state.fullscreen ? '✕ Tam Ekrandan Çık' : '⛶ Tam Ekran Kokpit';
+    };
+
+    // Combined Drive / STOP buttons
+    el.btnForward.onclick = () => {
+      if (state.crashed) { showToast('Önce Sıfırla tuşuna bas!', 'warning'); return; }
+      state.car.driveDir = state.car.driveDir === 1 ? 0 : 1;
+      updateDriveButtonsUI();
+    };
+
+    el.btnReverse.onclick = () => {
+      if (state.crashed) { showToast('Önce Sıfırla tuşuna bas!', 'warning'); return; }
+      if (state.car.driveDir === -1) {
+        state.car.driveDir = 0;
+        updateDriveButtonsUI();
+        return;
+      }
+      // Quarter-window alignment exception:
+      // If car is straight in the driving lane (|theta| <= 6°, y < -0.50m, steering near straight), allow reversing with NO mirror warning!
+      const deg = Math.abs(state.car.theta * 180 / Math.PI);
+      const isLaneAlign = deg <= 6 && state.car.y < -0.50 && Math.abs(state.car.steer) < 0.15;
+      if (!state.car.mirrorsDown && !isLaneAlign && state.car.steer > 0.25) {
+        showToast('⚠️ Aynaları indirmedin! Sol arka tekeri görmek için "Aynaları İndir" tuşuna bas.', 'warning', 3200);
+      }
+      state.car.driveDir = -1;
+      updateDriveButtonsUI();
+    };
+
+    // Spacebar = Emergency Stop, ESC = exit fullscreen
+    window.addEventListener('keydown', (e) => {
+      if (e.code === 'Space' && state.mode === 'sim') {
+        e.preventDefault();
+        state.car.driveDir = 0;
+        updateDriveButtonsUI();
+      } else if (e.code === 'Escape' && state.fullscreen) {
+        state.fullscreen = false;
+        document.body.classList.remove('fullscreen-cockpit');
+        el.btnFullscreen.textContent = '⛶ Tam Ekran Kokpit';
+      }
+    });
+
+    // Steering buttons
+    el.btnSteerLeft.onclick = () => { state.car.targetSteer = -1; updateSteerUI(); };
+    el.btnSteerStraight.onclick = () => { state.car.targetSteer = 0; updateSteerUI(); };
+    el.btnSteerRight.onclick = () => { state.car.targetSteer = 1; updateSteerUI(); };
+
+    // Draggable steering wheel widget
+    let draggingWheel = false, dragStartX = 0, dragStartSteer = 0;
+    const onWheelDown = (clientX) => {
+      draggingWheel = true;
+      dragStartX = clientX;
+      dragStartSteer = state.car.targetSteer;
+    };
+    const onWheelMove = (clientX) => {
+      if (!draggingWheel) return;
+      const dx = clientX - dragStartX;
+      state.car.targetSteer = Math.max(-1, Math.min(1, dragStartSteer + dx / 60));
+      updateSteerUI();
+    };
+    el.wheelWidget.addEventListener('mousedown', e => onWheelDown(e.clientX));
+    window.addEventListener('mousemove', e => onWheelMove(e.clientX));
+    window.addEventListener('mouseup', () => draggingWheel = false);
+    el.wheelWidget.addEventListener('touchstart', e => onWheelDown(e.touches[0].clientX), { passive: true });
+    window.addEventListener('touchmove', e => { if (draggingWheel) onWheelMove(e.touches[0].clientX); }, { passive: true });
+    window.addEventListener('touchend', () => draggingWheel = false);
+
+    // Mirror, Speed, Guide, Finish, Reset
+    el.btnMirrors.onclick = () => {
+      state.car.mirrorsDown = !state.car.mirrorsDown;
+      updateMirrorBadges();
+    };
+    el.btnSpeed.onclick = () => {
+      state.slowSpeed = !state.slowSpeed;
+      el.btnSpeed.textContent = state.slowSpeed ? '🐢 Yavaş / Hassas' : '🐇 Normal Hız';
+      el.btnSpeed.classList.toggle('on', state.slowSpeed);
+    };
+    el.btnGuideToggle.onclick = () => {
+      state.guideOn = !state.guideOn;
+      el.btnGuideToggle.textContent = state.guideOn ? '👁️ Rehber Açık' : '🎓 Sınav Modu';
+      el.btnGuideToggle.classList.toggle('on', state.guideOn);
+      updateSensorsAndGuide();
+    };
+    el.btnFinish.onclick = evaluateParking;
+    el.btnResetSim.onclick = resetSim;
+
+    // Modal
+    el.btnCloseModal.onclick = () => el.resultModal.classList.add('hidden');
+    el.btnModalKeep.onclick = () => el.resultModal.classList.add('hidden');
+    el.btnModalRetry.onclick = () => { el.resultModal.classList.add('hidden'); resetSim(); };
+
+    // Quiz speed & reset
+    el.btnQuizReset.onclick = resetQuiz;
+    el.qspeedBtns.forEach(b => b.onclick = () => {
+      state.quizSpeed = parseFloat(b.dataset.qspeed);
+      el.qspeedBtns.forEach(x => x.classList.toggle('active', x === b));
+    });
+
+    // Watch controls
+    el.btnWatchPlay.onclick = () => {
+      if (state.watchT >= 0.999) state.watchT = 0;
+      state.watchPlaying = !state.watchPlaying;
+      el.btnWatchPlay.textContent = state.watchPlaying ? '⏸ Duraklat' : '▶ Oynat';
+    };
+    el.btnWatchReset.onclick = () => {
+      state.watchT = 0;
+      state.watchPlaying = false;
+      el.btnWatchPlay.textContent = '▶ Oynat';
+    };
+    el.watchSlider.oninput = (e) => {
+      state.watchPlaying = false;
+      el.btnWatchPlay.textContent = '▶ Oynat';
+      state.watchT = parseInt(e.target.value, 10) / 1000;
+    };
+    el.wspeedBtns.forEach(b => b.onclick = () => {
+      state.watchSpeed = parseFloat(b.dataset.wspeed);
+      el.wspeedBtns.forEach(x => x.classList.toggle('active', x === b));
+    });
+
+    // Boot
+    window.onload = () => {
+      resetSim();
+      requestAnimationFrame(tick);
+    };
+  </script>
+</body>
+</html>'''
+
+def render_park_sim() -> None:
+    with st.container(key="park_card"):
+        st.markdown("<h3 class='arsiv-h3'>Paralel Park Simülatörü</h3>", unsafe_allow_html=True)
+        with st.expander("Simülatörü Aç", expanded=False):
+            components.html(PARK_SIM_HTML, height=PARK_HEIGHT, scrolling=True)
+
 # ======================================================================
 # ANA AKIŞ
 # ======================================================================
@@ -1361,5 +3986,5 @@ with col_liste:
     render_todo()
 render_album()
 render_archive()
-render_teaser()
+render_park_sim()
 render_note_sidebar()
