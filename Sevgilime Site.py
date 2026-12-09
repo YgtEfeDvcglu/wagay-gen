@@ -155,7 +155,7 @@ MUSIC_LINKS = [
 ]     
 START_DATE = datetime.date(2025, 8, 16)
 
-PARK_HEIGHT = 900  # Park simülatörü iframe yüksekliği
+PARK_HEIGHT = 1150  # Park simülatörü iframe yüksekliği
 
 TR_TZ = datetime.timezone(datetime.timedelta(hours=3))
 
