@@ -157,6 +157,18 @@ MUSIC_LINKS = [
 ]     
 START_DATE = datetime.date(2025, 8, 16)
 
+# Gizli hediye kutusuna tıklandığında çıkacak spoiler'sız tepki mesajları
+MYSTERY_TEASE_MESSAGES = [
+    "Hoop, erken açmak yasak 👀",
+    "Sallayınca ses çıkmıyor, boşuna uğraşma",
+    "İpucu yok, sadece çok seveceğini biliyorum",
+    "Biraz daha sabır bi tanem, çok az kaldı",
+    "Sadece ikimize ait yeni bir alan geliyor...",
+    "Merak kediyi öldürürmüş ama seni biraz daha merakta bırakacağım",
+    "Zamanı gelince burası bambaşka bir şeye dönüşecek ✨",
+    "Mühür sağlam, ne kadar sallarsan salla açılmıyor 🎀",
+]
+
 PARK_HEIGHT = 1150  # Park simülatörü iframe yüksekliği
 
 TR_TZ = datetime.timezone(datetime.timedelta(hours=3))
@@ -202,18 +214,13 @@ GLOBAL_CSS = """
 
 .main .block-container,
 [data-testid="stMainBlockContainer"] {
-    max-width: 1200px;
+    max-width: 100%;
     width: 100%;
     padding-top: 2.2rem;
+    padding-left: 3rem;
+    padding-right: 3rem;
     padding-bottom: 4rem;
     box-sizing: border-box;
-}
-
-/* Arşivimiz sekmesi mevcut 880px kompakt oranını korur */
-.st-key-arsiv_tab_wrap {
-    max-width: 880px;
-    width: 100%;
-    margin: 0 auto;
 }
 
 header[data-testid="stHeader"] { background: transparent; }
@@ -280,6 +287,7 @@ footer { visibility: hidden; }
 
 .st-key-counter_card,
 .st-key-todo_card,
+.st-key-mystery_card,
 .st-key-archive_card,
 .st-key-music_card, 
 .st-key-movie_card,
@@ -389,8 +397,7 @@ footer { visibility: hidden; }
 }
 
 /* ---- widget'lar ---- */
-.stButton > button,
-.stDownloadButton > button {
+.stButton > button {
     background: linear-gradient(135deg, var(--plum-light), var(--ink));
     border: 1px solid rgba(201,166,224,0.4);
     color: var(--lilac-soft);
@@ -402,8 +409,7 @@ footer { visibility: hidden; }
     letter-spacing: 0.2px;
     transition: all 0.2s ease;
 }
-.stButton > button:hover,
-.stDownloadButton > button:hover {
+.stButton > button:hover {
     border-color: var(--lilac);
     color: var(--ink);
     background: var(--lilac);
@@ -780,6 +786,7 @@ hr { border-color: rgba(201,166,224,0.15); }
     }
     .st-key-counter_card,
     .st-key-todo_card,
+    .st-key-mystery_card,
     .st-key-archive_card,
     .st-key-music_card,
     .st-key-movie_card,
@@ -808,8 +815,7 @@ hr { border-color: rgba(201,166,224,0.15); }
         font-size: 12.5px;
         flex: 1 0 auto;
     }
-    .stButton > button,
-    .stDownloadButton > button {
+    .stButton > button {
         padding: 8px 12px;
         font-size: 13px;
     }
@@ -4577,6 +4583,454 @@ PARK_SIM_HTML = r'''<!DOCTYPE html>
 </body>
 </html>'''
 
+MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,600;1,600&family=Manrope:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    background: transparent;
+    color: #E8D9F5;
+    font-family: 'Manrope', sans-serif;
+    overflow: hidden;
+    width: 100%;
+  }
+
+  .mystery-stage {
+    position: relative;
+    width: 100%;
+    min-height: 332px;
+    padding: 20px 16px 18px;
+    border-radius: 14px;
+    background:
+      radial-gradient(ellipse at 50% 34%, rgba(78, 42, 107, 0.52) 0%, rgba(28, 18, 37, 0.94) 74%);
+    border: 1px solid rgba(230, 199, 139, 0.22);
+    box-shadow: inset 0 0 36px rgba(17, 9, 25, 0.72);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    overflow: hidden;
+  }
+
+  /* Hafif, düşük opaklıklı yavaş düşen kar taneleri */
+  .snow-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: hidden;
+    z-index: 1;
+  }
+  .flake {
+    position: absolute;
+    top: -10px;
+    border-radius: 50%;
+    background: rgba(232, 217, 245, 0.36);
+    animation: snowDrift linear infinite;
+  }
+  .flake.gold {
+    background: rgba(230, 199, 139, 0.34);
+  }
+  @keyframes snowDrift {
+    0%   { transform: translate3d(0, -10px, 0); opacity: 0; }
+    12%  { opacity: 1; }
+    88%  { opacity: 0.85; }
+    100% { transform: translate3d(var(--dx, 14px), 355px, 0); opacity: 0; }
+  }
+
+  /* Hediye kutusu sahnesi */
+  .gift-arena {
+    position: relative;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 156px;
+    height: 138px;
+    margin-bottom: 4px;
+  }
+  .gift-aura {
+    position: absolute;
+    width: 132px;
+    height: 132px;
+    border-radius: 50%;
+    background: radial-gradient(circle, rgba(230, 199, 139, 0.24) 0%, rgba(201, 166, 224, 0.16) 44%, transparent 72%);
+    animation: breathGlow 4.2s ease-in-out infinite;
+    pointer-events: none;
+  }
+  @keyframes breathGlow {
+    0%, 100% { transform: scale(0.95); opacity: 0.72; }
+    50%      { transform: scale(1.09); opacity: 1; }
+  }
+
+  .gift-trigger {
+    position: relative;
+    background: transparent;
+    border: none;
+    padding: 0;
+    cursor: pointer;
+    outline: none;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.22s ease;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .gift-trigger:hover {
+    transform: translateY(-2px) scale(1.03);
+  }
+  .gift-trigger:focus-visible {
+    filter: drop-shadow(0 0 8px rgba(230, 199, 139, 0.7));
+  }
+  .gift-svg {
+    width: 126px;
+    height: 126px;
+    display: block;
+    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
+    transform-origin: 50% 82%;
+  }
+  .gift-trigger.shaking .gift-svg {
+    animation: giftWobble 0.58s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  @keyframes giftWobble {
+    0%   { transform: rotate(0deg) scale(1); }
+    14%  { transform: rotate(-10deg) translateY(-4px) scale(1.04); }
+    30%  { transform: rotate(9deg) translateY(-3px) scale(1.04); }
+    46%  { transform: rotate(-7deg) translateY(-2px) scale(1.02); }
+    62%  { transform: rotate(5deg) translateY(-1px) scale(1.01); }
+    78%  { transform: rotate(-2.5deg) scale(1); }
+    100% { transform: rotate(0deg) scale(1); }
+  }
+
+  .twinkle {
+    animation: twinkleStar 3.2s ease-in-out infinite;
+    transform-origin: center;
+  }
+  .twinkle.d2 { animation-delay: 1.1s; }
+  .twinkle.d3 { animation-delay: 2.1s; }
+  @keyframes twinkleStar {
+    0%, 100% { opacity: 0.35; }
+    50%      { opacity: 0.95; }
+  }
+
+  /* Tıklama parıltı katmanı */
+  .sparkle-layer {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    overflow: visible;
+    z-index: 5;
+  }
+  .sparkle {
+    position: absolute;
+    left: 50%;
+    top: 48%;
+    font-size: 12px;
+    line-height: 1;
+    pointer-events: none;
+    animation: sparkleBurst 0.72s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+  }
+  @keyframes sparkleBurst {
+    0%   { opacity: 0; transform: translate(-50%, -50%) scale(0.4) rotate(0deg); }
+    18%  { opacity: 1; }
+    100% { opacity: 0; transform: translate(calc(-50% + var(--tx)), calc(-50% + var(--ty))) scale(1.1) rotate(var(--rot)); }
+  }
+
+  /* Tepki mesajı alanı */
+  .tease-slot {
+    position: relative;
+    z-index: 3;
+    min-height: 46px;
+    width: 100%;
+    max-width: 390px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 4px 0 12px;
+    padding: 0 6px;
+  }
+  .tease-text {
+    font-size: 13.5px;
+    font-weight: 500;
+    line-height: 1.45;
+    color: rgba(232, 217, 245, 0.66);
+    transition: opacity 0.22s ease, transform 0.22s ease;
+  }
+  .tease-text.active {
+    color: #F3E8FF;
+  }
+  .tease-text.fade-out {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+
+  /* Kutuyu Salla butonu */
+  .shake-btn {
+    position: relative;
+    z-index: 3;
+    background: linear-gradient(135deg, #4E2A6B, #1C1225);
+    border: 1px solid rgba(230, 199, 139, 0.45);
+    color: #F3E8FF;
+    border-radius: 999px;
+    padding: 8px 20px;
+    font-family: 'Manrope', sans-serif;
+    font-size: 13px;
+    font-weight: 600;
+    letter-spacing: 0.2px;
+    cursor: pointer;
+    transition: all 0.2s ease;
+    box-shadow: 0 8px 18px -10px rgba(0, 0, 0, 0.7);
+    -webkit-tap-highlight-color: transparent;
+  }
+  .shake-btn:hover {
+    background: linear-gradient(135deg, #C9A6E0, #E6C78B);
+    border-color: #E6C78B;
+    color: #1C1225;
+  }
+  .shake-btn:active {
+    transform: scale(0.97);
+  }
+
+  /* Zamansız durum rozeti */
+  .status-pill {
+    position: relative;
+    z-index: 3;
+    margin-top: 15px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 5px 13px;
+    border-radius: 999px;
+    background: rgba(28, 18, 37, 0.72);
+    border: 1px solid rgba(230, 199, 139, 0.34);
+    font-family: 'Space Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1.6px;
+    color: #E6C78B;
+    text-transform: uppercase;
+  }
+
+  @media (max-width: 440px) {
+    .mystery-stage {
+      min-height: 318px;
+      padding: 16px 12px 15px;
+    }
+    .gift-arena {
+      width: 138px;
+      height: 122px;
+    }
+    .gift-svg {
+      width: 110px;
+      height: 110px;
+    }
+    .tease-text {
+      font-size: 12.8px;
+    }
+    .shake-btn {
+      padding: 8px 16px;
+      font-size: 12.5px;
+    }
+    .status-pill {
+      font-size: 9.5px;
+      letter-spacing: 1.2px;
+      padding: 5px 11px;
+    }
+  }
+</style>
+</head>
+<body>
+  <div class="mystery-stage">
+    <div class="snow-layer" aria-hidden="true">
+      <span class="flake" style="left:6%;  width:3px; height:3px; --dx:12px;  animation-duration:10s;  animation-delay:-2s;"></span>
+      <span class="flake gold" style="left:14%; width:2.5px; height:2.5px; --dx:-10px; animation-duration:13s;  animation-delay:-7s;"></span>
+      <span class="flake" style="left:23%; width:4px; height:4px; --dx:18px;  animation-duration:9.5s; animation-delay:-4s;"></span>
+      <span class="flake" style="left:33%; width:2.5px; height:2.5px; --dx:-14px; animation-duration:12s;  animation-delay:-9s;"></span>
+      <span class="flake gold" style="left:42%; width:3px; height:3px; --dx:10px;  animation-duration:11s;  animation-delay:-1s;"></span>
+      <span class="flake" style="left:51%; width:3.5px; height:3.5px; --dx:-16px; animation-duration:10.5s; animation-delay:-6s;"></span>
+      <span class="flake" style="left:60%; width:2.5px; height:2.5px; --dx:14px;  animation-duration:13.5s; animation-delay:-3s;"></span>
+      <span class="flake gold" style="left:69%; width:3px; height:3px; --dx:-12px; animation-duration:9.8s; animation-delay:-8s;"></span>
+      <span class="flake" style="left:77%; width:4px; height:4px; --dx:15px;  animation-duration:11.5s; animation-delay:-5s;"></span>
+      <span class="flake" style="left:85%; width:2.5px; height:2.5px; --dx:-10px; animation-duration:12.5s; animation-delay:-10s;"></span>
+      <span class="flake gold" style="left:93%; width:3px; height:3px; --dx:-14px; animation-duration:10.2s; animation-delay:-2.5s;"></span>
+      <span class="flake" style="left:28%; width:2px; height:2px; --dx:9px;   animation-duration:14s;  animation-delay:-11s;"></span>
+      <span class="flake" style="left:72%; width:2px; height:2px; --dx:-8px;  animation-duration:13.8s; animation-delay:-4.5s;"></span>
+    </div>
+
+    <div class="gift-arena">
+      <div class="gift-aura"></div>
+      <div class="sparkle-layer" id="sparkle-layer"></div>
+      <button type="button" class="gift-trigger" id="gift-trigger" aria-label="Hediye kutusunu salla">
+        <svg class="gift-svg" viewBox="0 0 140 140" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <linearGradient id="boxBody" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#4E2A6B"/>
+              <stop offset="100%" stop-color="#261336"/>
+            </linearGradient>
+            <linearGradient id="boxLid" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stop-color="#5E3580"/>
+              <stop offset="100%" stop-color="#361B4D"/>
+            </linearGradient>
+            <linearGradient id="ribbonRed" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#CC5562"/>
+              <stop offset="55%" stop-color="#B23A48"/>
+              <stop offset="100%" stop-color="#872432"/>
+            </linearGradient>
+            <linearGradient id="goldSheen" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0%" stop-color="#F6E3B4"/>
+              <stop offset="50%" stop-color="#E6C78B"/>
+              <stop offset="100%" stop-color="#B99252"/>
+            </linearGradient>
+          </defs>
+
+          <!-- Zemin gölgesi -->
+          <ellipse cx="70" cy="125" rx="44" ry="7" fill="rgba(0,0,0,0.45)"/>
+
+          <!-- Etrafındaki ince yıldız parıltıları -->
+          <path class="twinkle" d="M22 40 L24 45 L29 47 L24 49 L22 54 L20 49 L15 47 L20 45 Z" fill="#E6C78B"/>
+          <path class="twinkle d2" d="M118 34 L119.5 38 L123.5 39.5 L119.5 41 L118 45 L116.5 41 L112.5 39.5 L116.5 38 Z" fill="#C9A6E0"/>
+          <circle class="twinkle d3" cx="116" cy="96" r="2.2" fill="#E6C78B"/>
+
+          <!-- Kutu gövdesi -->
+          <rect x="28" y="62" width="84" height="60" rx="8" fill="url(#boxBody)" stroke="rgba(201,166,224,0.34)" stroke-width="1.3"/>
+
+          <!-- Dikey kurdele -->
+          <rect x="61" y="62" width="18" height="60" fill="url(#ribbonRed)"/>
+          <line x1="62.5" y1="62" x2="62.5" y2="122" stroke="#E6C78B" stroke-width="0.9" opacity="0.72"/>
+          <line x1="77.5" y1="62" x2="77.5" y2="122" stroke="#E6C78B" stroke-width="0.9" opacity="0.72"/>
+
+          <!-- Yatay ince altın/kırmızı bant -->
+          <rect x="28" y="87" width="84" height="11" fill="url(#ribbonRed)" opacity="0.95"/>
+          <line x1="28" y1="88" x2="112" y2="88" stroke="#E6C78B" stroke-width="0.8" opacity="0.65"/>
+          <line x1="28" y1="97" x2="112" y2="97" stroke="#E6C78B" stroke-width="0.8" opacity="0.65"/>
+
+          <!-- Kutu kapağı -->
+          <rect x="22" y="45" width="96" height="21" rx="6" fill="url(#boxLid)" stroke="rgba(230,199,139,0.42)" stroke-width="1.2"/>
+          <rect x="61" y="45" width="18" height="21" fill="url(#ribbonRed)"/>
+          <line x1="62.5" y1="45" x2="62.5" y2="66" stroke="#E6C78B" stroke-width="0.9" opacity="0.75"/>
+          <line x1="77.5" y1="45" x2="77.5" y2="66" stroke="#E6C78B" stroke-width="0.9" opacity="0.75"/>
+
+          <!-- Kurdele fiyonk -->
+          <path d="M68 45 C56 26, 36 27, 40 40 C43 47, 56 47, 66 45 Z" fill="url(#ribbonRed)" stroke="#E6C78B" stroke-width="1"/>
+          <path d="M72 45 C84 26, 104 27, 100 40 C97 47, 84 47, 74 45 Z" fill="url(#ribbonRed)" stroke="#E6C78B" stroke-width="1"/>
+          <circle cx="70" cy="44" r="6.5" fill="url(#ribbonRed)" stroke="#E6C78B" stroke-width="1.2"/>
+
+          <!-- Balmumu / altın kilit mührü -->
+          <circle cx="70" cy="92.5" r="12.5" fill="#9E2D3B" stroke="url(#goldSheen)" stroke-width="2"/>
+          <circle cx="70" cy="92.5" r="9.2" fill="none" stroke="rgba(246,227,180,0.45)" stroke-width="0.8" stroke-dasharray="2 2"/>
+          <!-- Mühür içindeki zarif altın kilit ikonu -->
+          <path d="M66.8 91.2 V89.3 C66.8 87.5 68.2 86.2 70 86.2 C71.8 86.2 73.2 87.5 73.2 89.3 V91.2" fill="none" stroke="#F6E3B4" stroke-width="1.5" stroke-linecap="round"/>
+          <rect x="65.2" y="91" width="9.6" height="7.4" rx="1.8" fill="url(#goldSheen)"/>
+          <circle cx="70" cy="94.5" r="1.15" fill="#4E1620"/>
+        </svg>
+      </button>
+    </div>
+
+    <div class="tease-slot">
+      <div class="tease-text" id="tease-text">Merak ediyorsan kutuya dokun veya hafifçe salla...</div>
+    </div>
+
+    <button type="button" class="shake-btn" id="shake-btn">🎁 Kutuyu Salla</button>
+
+    <div class="status-pill">🔒 MÜHÜRLÜ • ÇOK YAKINDA</div>
+  </div>
+
+  <script>
+    const MESSAGES = __TEASE_MESSAGES_JSON__;
+    const trigger = document.getElementById('gift-trigger');
+    const shakeBtn = document.getElementById('shake-btn');
+    const teaseEl = document.getElementById('tease-text');
+    const sparkleLayer = document.getElementById('sparkle-layer');
+
+    let bag = [];
+    let lastMsg = null;
+    let fadeTimer = null;
+
+    function shuffle(arr) {
+      const copy = arr.slice();
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    }
+
+    function nextMessage() {
+      if (!MESSAGES || MESSAGES.length === 0) return "";
+      if (MESSAGES.length === 1) return MESSAGES[0];
+      if (bag.length === 0) {
+        bag = shuffle(MESSAGES);
+        if (bag[bag.length - 1] === lastMsg) {
+          const first = bag.pop();
+          bag.unshift(first);
+        }
+      }
+      const msg = bag.pop();
+      lastMsg = msg;
+      return msg;
+    }
+
+    function spawnSparkles() {
+      const glyphs = ['✦', '✧', '•', '✦'];
+      const colors = ['#E6C78B', '#F6E3B4', '#C9A6E0', '#E8D9F5'];
+      for (let i = 0; i < 12; i++) {
+        const sp = document.createElement('span');
+        sp.className = 'sparkle';
+        sp.textContent = glyphs[i % glyphs.length];
+        sp.style.color = colors[i % colors.length];
+        sp.style.fontSize = (9 + Math.random() * 7).toFixed(1) + 'px';
+
+        const angle = (Math.PI * 2 * i) / 12 + (Math.random() * 0.45 - 0.22);
+        const dist = 46 + Math.random() * 44;
+        sp.style.setProperty('--tx', (Math.cos(angle) * dist).toFixed(1) + 'px');
+        sp.style.setProperty('--ty', (Math.sin(angle) * dist - 6).toFixed(1) + 'px');
+        sp.style.setProperty('--rot', (Math.random() * 140 - 70).toFixed(0) + 'deg');
+
+        sparkleLayer.appendChild(sp);
+        setTimeout(() => sp.remove(), 750);
+      }
+    }
+
+    function shakeBox() {
+      trigger.classList.remove('shaking');
+      void trigger.offsetWidth;
+      trigger.classList.add('shaking');
+
+      spawnSparkles();
+
+      const msg = nextMessage();
+      clearTimeout(fadeTimer);
+      teaseEl.classList.add('fade-out');
+      fadeTimer = setTimeout(() => {
+        teaseEl.textContent = msg;
+        teaseEl.classList.add('active');
+        teaseEl.classList.remove('fade-out');
+      }, 150);
+    }
+
+    trigger.addEventListener('click', shakeBox);
+    shakeBtn.addEventListener('click', shakeBox);
+  </script>
+</body>
+</html>"""
+
+
+def render_mystery_box() -> None:
+    with st.container(key="mystery_card"):
+        st.markdown("<div class='arsiv-eyebrow'>✨ YAKINDA AÇILIYOR</div>", unsafe_allow_html=True)
+        st.markdown("<h3 class='arsiv-h3'>Burada Yakında Bir Sürpriz Var</h3>", unsafe_allow_html=True)
+        html = MYSTERY_BOX_HTML_TEMPLATE.replace(
+            "__TEASE_MESSAGES_JSON__",
+            json.dumps(MYSTERY_TEASE_MESSAGES, ensure_ascii=False),
+        )
+        components.html(html, height=348, scrolling=False)
+
+
 def render_park_sim() -> None:
     with st.container(key="park_card"):
         st.markdown("<div class='arsiv-eyebrow'>SÜRÜŞ PRATİĞİ</div>", unsafe_allow_html=True)
@@ -4598,16 +5052,16 @@ tab_arsiv, tab_park, tab_butce = st.tabs([
 ])
 
 with tab_arsiv:
-    with st.container(key="arsiv_tab_wrap"):
-        col_sayac, col_liste = st.columns([1, 1.25], vertical_alignment="center")
-        with col_sayac:
-            render_counter()
-            render_music_box()
-            render_movie_box()
-        with col_liste:
-            render_todo()
-        render_album()
-        render_archive()
+    col_sayac, col_liste = st.columns([1, 1.25], vertical_alignment="top")
+    with col_sayac:
+        render_counter()
+        render_music_box()
+        render_movie_box()
+    with col_liste:
+        render_todo()
+        render_mystery_box()
+    render_album()
+    render_archive()
 
 with tab_park:
     render_park_sim()

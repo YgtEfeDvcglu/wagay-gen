@@ -293,33 +293,10 @@ def solve_budget_model(cfg: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def build_csv_bytes(result: dict[str, Any]) -> bytes:
-    """UTF-8 BOM'lu, noktalı virgül ayraçlı, Türkçe ondalık virgüllü CSV üretir."""
-    header = [
-        "Ay", "Dönem Başı Bakiye", "Sabit Gider",
-        "Tek Seferlik Gider", "Serbest Harcama", "PPF Matrahı (Kalan)",
-        "PPF Getirisi", "Dönem Sonu Bakiye",
-    ]
-    lines = [";".join(header)]
-    for r in result["rows"]:
-        lines.append(";".join([
-            f"{r['month']}. {r['label']}",
-            f"{r['startBal']:.2f}".replace(".", ","),
-            f"{r['fixed']:.2f}".replace(".", ","),
-            f"{r['oneTime']:.2f}".replace(".", ","),
-            f"{r['free']:.2f}".replace(".", ","),
-            f"{r['remaining']:.2f}".replace(".", ","),
-            f"{r['ppf']:.2f}".replace(".", ","),
-            f"{r['endBal']:.2f}".replace(".", ","),
-        ]))
-    content = "\ufeff" + "\n".join(lines)
-    return content.encode("utf-8")
-
-
 def build_svg_chart_html(result: dict[str, Any]) -> str:
     """Sıfır ek bağımlılıkla koyu lila temalı, hover + dokunmatik tooltip'li çift eksenli SVG grafik."""
     rows = result["rows"]
-    W = 820
+    W = 1040
     H = 290
     pad_top, pad_right, pad_bottom, pad_left = 22, 62, 38, 62
     plot_w = W - pad_left - pad_right
@@ -491,7 +468,7 @@ def build_svg_chart_html(result: dict[str, Any]) -> str:
   svg {{
     width: 100%;
     height: auto;
-    max-height: 295px;
+    max-height: 350px;
     display: block;
     overflow: visible;
   }}
@@ -886,17 +863,6 @@ def render_budget_planner(
         st.session_state.budget_flash = ("info", "Son kaydedilen duruma geri dönüldü.")
         _bump_rev()
 
-    def cb_reload_from_cloud() -> None:
-        loaded, saved_at, err = _load_budget_from_sheets(get_sheet_fn, sheets_ready)
-        st.session_state.budget_state = copy.deepcopy(loaded)
-        st.session_state.budget_saved_state = copy.deepcopy(loaded)
-        st.session_state.budget_last_saved_at = saved_at
-        if err:
-            st.session_state.budget_flash = ("warning", err)
-        else:
-            st.session_state.budget_flash = ("info", "Buluttaki en güncel bütçe yüklendi.")
-        _bump_rev()
-
     def cb_reset_defaults() -> None:
         st.session_state.budget_state = get_default_budget_state()
         st.session_state.budget_flash = (
@@ -959,7 +925,7 @@ def render_budget_planner(
                 st.info(msg)
             st.session_state.budget_flash = None
 
-        act_c1, act_c2, act_c3, act_c4, act_c5 = st.columns([1.45, 1.1, 1.1, 1.0, 1.25])
+        act_c1, act_c2, act_c3 = st.columns([1.4, 1.1, 1.1])
         with act_c1:
             st.button(
                 "💾 Değişiklikleri Kaydet",
@@ -977,23 +943,6 @@ def render_budget_planner(
                 on_click=cb_revert_to_saved,
             )
         with act_c3:
-            st.button(
-                "🔄 Buluttan Yenile",
-                key="bp_btn_reload",
-                use_container_width=True,
-                disabled=(not sheets_ready),
-                on_click=cb_reload_from_cloud,
-            )
-        with act_c4:
-            st.download_button(
-                "📥 CSV İndir",
-                data=build_csv_bytes(res),
-                file_name="nakit-akisi-plani.csv",
-                mime="text/csv;charset=utf-8",
-                key="bp_btn_csv",
-                use_container_width=True,
-            )
-        with act_c5:
             st.button(
                 "↺ Varsayılanlara Sıfırla",
                 key="bp_btn_reset",
@@ -1409,7 +1358,7 @@ def render_budget_planner(
             "</div>",
             unsafe_allow_html=True,
         )
-        components.html(build_svg_chart_html(res), height=355, scrolling=False)
+        components.html(build_svg_chart_html(res), height=395, scrolling=False)
 
     # ==================================================================
     # 8 SÜTUNLU AY AY DETAYLI NAKİT AKIŞI TABLOSU
