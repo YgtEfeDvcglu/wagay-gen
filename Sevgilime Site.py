@@ -755,6 +755,86 @@ hr { border-color: rgba(201,166,224,0.15); }
     margin-right: 8px;
 }
 
+.st-key-arsiv_top_grid {
+    margin-bottom: 26px;
+}
+
+/* ---- Masaüstü Üst 2 Sütun Eşit Alt Kenar Hizalaması (sadece >= 769px) ---- */
+@media (min-width: 769px) {
+    .st-key-arsiv_top_grid [data-testid="stHorizontalBlock"] {
+        align-items: stretch !important;
+    }
+    .st-key-arsiv_top_grid [data-testid="stColumn"],
+    .st-key-arsiv_top_grid [data-testid="column"] {
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .st-key-arsiv_top_grid [data-testid="stColumn"] > [data-testid="stVerticalBlockBorderWrapper"],
+    .st-key-arsiv_top_grid [data-testid="stColumn"] > [data-testid="stVerticalBlockBorderWrapper"] > div,
+    .st-key-arsiv_top_grid [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
+    .st-key-arsiv_top_grid [data-testid="stColumn"] > [data-testid="stVerticalBlockBorderWrapper"] > div > [data-testid="stVerticalBlock"],
+    .st-key-arsiv_top_grid [data-testid="column"] > [data-testid="stVerticalBlockBorderWrapper"],
+    .st-key-arsiv_top_grid [data-testid="column"] > [data-testid="stVerticalBlockBorderWrapper"] > div,
+    .st-key-arsiv_top_grid [data-testid="column"] > [data-testid="stVerticalBlock"],
+    .st-key-arsiv_top_grid [data-testid="column"] > [data-testid="stVerticalBlockBorderWrapper"] > div > [data-testid="stVerticalBlock"] {
+        height: 100% !important;
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .st-key-arsiv_top_grid [data-testid="stColumn"] > [data-testid="stVerticalBlock"],
+    .st-key-arsiv_top_grid [data-testid="stColumn"] > [data-testid="stVerticalBlockBorderWrapper"] > div > [data-testid="stVerticalBlock"],
+    .st-key-arsiv_top_grid [data-testid="column"] > [data-testid="stVerticalBlock"],
+    .st-key-arsiv_top_grid [data-testid="column"] > [data-testid="stVerticalBlockBorderWrapper"] > div > [data-testid="stVerticalBlock"] {
+        gap: 22px !important;
+    }
+    .st-key-arsiv_top_grid .st-key-counter_card,
+    .st-key-arsiv_top_grid .st-key-music_card,
+    .st-key-arsiv_top_grid .st-key-movie_card,
+    .st-key-arsiv_top_grid .st-key-todo_card,
+    .st-key-arsiv_top_grid .st-key-mystery_card {
+        margin-bottom: 0 !important;
+    }
+    .st-key-arsiv_top_grid .st-key-counter_card,
+    .st-key-arsiv_top_grid .st-key-music_card,
+    .st-key-arsiv_top_grid .st-key-movie_card {
+        padding: 32px 34px;
+    }
+    .st-key-arsiv_top_grid .st-key-mystery_card {
+        padding: 24px 30px;
+    }
+    .st-key-arsiv_top_grid [data-testid="stElementContainer"]:has(.st-key-todo_card),
+    .st-key-arsiv_top_grid .element-container:has(.st-key-todo_card) {
+        flex: 0 0 auto !important;
+    }
+    .st-key-arsiv_top_grid [data-testid="stElementContainer"]:has(.st-key-counter_card),
+    .st-key-arsiv_top_grid [data-testid="stElementContainer"]:has(.st-key-music_card),
+    .st-key-arsiv_top_grid [data-testid="stElementContainer"]:has(.st-key-movie_card),
+    .st-key-arsiv_top_grid [data-testid="stElementContainer"]:has(.st-key-mystery_card),
+    .st-key-arsiv_top_grid .element-container:has(.st-key-counter_card),
+    .st-key-arsiv_top_grid .element-container:has(.st-key-music_card),
+    .st-key-arsiv_top_grid .element-container:has(.st-key-movie_card),
+    .st-key-arsiv_top_grid .element-container:has(.st-key-mystery_card),
+    .st-key-arsiv_top_grid [data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-counter_card),
+    .st-key-arsiv_top_grid [data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-music_card),
+    .st-key-arsiv_top_grid [data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-movie_card),
+    .st-key-arsiv_top_grid [data-testid="stVerticalBlockBorderWrapper"]:has(.st-key-mystery_card) {
+        flex: 1 1 auto !important;
+        display: flex !important;
+        flex-direction: column !important;
+    }
+    .st-key-arsiv_top_grid .st-key-counter_card,
+    .st-key-arsiv_top_grid .st-key-music_card,
+    .st-key-arsiv_top_grid .st-key-movie_card,
+    .st-key-arsiv_top_grid .st-key-mystery_card {
+        flex: 1 1 auto !important;
+        height: 100% !important;
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+    }
+}
+
 /* ---- Mobil ve Tablet Uyumluluk (360px - 960px) ---- */
 @media (max-width: 960px) {
     .bp-kpi-grid {
@@ -1039,8 +1119,8 @@ def render_movie_box() -> None:
     with st.container(key="movie_card"):
         st.markdown("<div class='arsiv-eyebrow'>BANA FİLM ÖNER</div>", unsafe_allow_html=True)
         html = f"""
-        <div style="display: flex; flex-wrap: wrap; gap: 15px; align-items: center; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 12px; border: 1px solid rgba(201,166,224,0.2);">
-            <img src="{afis}" style="width: 75px; border-radius: 6px; box-shadow: 0 4px 8px rgba(0,0,0,0.3); flex-shrink: 0;">
+        <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: center; background: rgba(255,255,255,0.05); padding: 14px; border-radius: 12px; border: 1px solid rgba(201,166,224,0.2);">
+            <img src="{afis}" style="width: 84px; border-radius: 7px; box-shadow: 0 4px 10px rgba(0,0,0,0.35); flex-shrink: 0;">
             <div style="min-width: 0; flex: 1;">
                 <div style="color: #E8D9F5; font-weight: bold; font-size: 16px; font-family: 'Manrope', sans-serif; word-break: break-word;">{ad} <span style="font-size: 12px; color: rgba(232,217,245,0.6);">({yil})</span></div>
                 <a href="{link}" target="_blank" style="display: inline-block; margin-top: 8px; color: #1C1225; background: #C9A6E0; padding: 5px 12px; border-radius: 999px; text-decoration: none; font-size: 12px; font-weight: bold; font-family: 'Manrope', sans-serif; transition: opacity 0.2s;">Letterboxd'da İncele</a>
@@ -4603,8 +4683,8 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
   .mystery-stage {
     position: relative;
     width: 100%;
-    min-height: 332px;
-    padding: 20px 16px 18px;
+    min-height: 246px;
+    padding: 12px 14px 12px;
     border-radius: 14px;
     background:
       radial-gradient(ellipse at 50% 34%, rgba(78, 42, 107, 0.52) 0%, rgba(28, 18, 37, 0.94) 74%);
@@ -4640,7 +4720,7 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
     0%   { transform: translate3d(0, -10px, 0); opacity: 0; }
     12%  { opacity: 1; }
     88%  { opacity: 0.85; }
-    100% { transform: translate3d(var(--dx, 14px), 355px, 0); opacity: 0; }
+    100% { transform: translate3d(var(--dx, 14px), 270px, 0); opacity: 0; }
   }
 
   /* Hediye kutusu sahnesi */
@@ -4650,14 +4730,14 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 156px;
-    height: 138px;
-    margin-bottom: 4px;
+    width: 122px;
+    height: 102px;
+    margin-bottom: 2px;
   }
   .gift-aura {
     position: absolute;
-    width: 132px;
-    height: 132px;
+    width: 104px;
+    height: 104px;
     border-radius: 50%;
     background: radial-gradient(circle, rgba(230, 199, 139, 0.24) 0%, rgba(201, 166, 224, 0.16) 44%, transparent 72%);
     animation: breathGlow 4.2s ease-in-out infinite;
@@ -4688,10 +4768,10 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
     filter: drop-shadow(0 0 8px rgba(230, 199, 139, 0.7));
   }
   .gift-svg {
-    width: 126px;
-    height: 126px;
+    width: 96px;
+    height: 96px;
     display: block;
-    filter: drop-shadow(0 12px 18px rgba(0, 0, 0, 0.55));
+    filter: drop-shadow(0 10px 14px rgba(0, 0, 0, 0.55));
     transform-origin: 50% 82%;
   }
   .gift-trigger.shaking .gift-svg {
@@ -4745,19 +4825,19 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
   .tease-slot {
     position: relative;
     z-index: 3;
-    min-height: 46px;
+    min-height: 36px;
     width: 100%;
     max-width: 390px;
     display: flex;
     align-items: center;
     justify-content: center;
-    margin: 4px 0 12px;
+    margin: 2px 0 8px;
     padding: 0 6px;
   }
   .tease-text {
-    font-size: 13.5px;
+    font-size: 13px;
     font-weight: 500;
-    line-height: 1.45;
+    line-height: 1.4;
     color: rgba(232, 217, 245, 0.66);
     transition: opacity 0.22s ease, transform 0.22s ease;
   }
@@ -4777,9 +4857,9 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
     border: 1px solid rgba(230, 199, 139, 0.45);
     color: #F3E8FF;
     border-radius: 999px;
-    padding: 8px 20px;
+    padding: 6px 18px;
     font-family: 'Manrope', sans-serif;
-    font-size: 13px;
+    font-size: 12.5px;
     font-weight: 600;
     letter-spacing: 0.2px;
     cursor: pointer;
@@ -4800,46 +4880,46 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
   .status-pill {
     position: relative;
     z-index: 3;
-    margin-top: 15px;
+    margin-top: 9px;
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 5px 13px;
+    padding: 4px 12px;
     border-radius: 999px;
     background: rgba(28, 18, 37, 0.72);
     border: 1px solid rgba(230, 199, 139, 0.34);
     font-family: 'Space Mono', monospace;
-    font-size: 10.5px;
+    font-size: 10px;
     font-weight: 700;
-    letter-spacing: 1.6px;
+    letter-spacing: 1.5px;
     color: #E6C78B;
     text-transform: uppercase;
   }
 
   @media (max-width: 440px) {
     .mystery-stage {
-      min-height: 318px;
-      padding: 16px 12px 15px;
+      min-height: 242px;
+      padding: 11px 10px 11px;
     }
     .gift-arena {
-      width: 138px;
-      height: 122px;
+      width: 112px;
+      height: 94px;
     }
     .gift-svg {
-      width: 110px;
-      height: 110px;
+      width: 88px;
+      height: 88px;
     }
     .tease-text {
-      font-size: 12.8px;
+      font-size: 12.3px;
     }
     .shake-btn {
-      padding: 8px 16px;
-      font-size: 12.5px;
+      padding: 6px 15px;
+      font-size: 12px;
     }
     .status-pill {
-      font-size: 9.5px;
+      font-size: 9.2px;
       letter-spacing: 1.2px;
-      padding: 5px 11px;
+      padding: 4px 10px;
     }
   }
 </style>
@@ -4986,7 +5066,7 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
         sp.style.fontSize = (9 + Math.random() * 7).toFixed(1) + 'px';
 
         const angle = (Math.PI * 2 * i) / 12 + (Math.random() * 0.45 - 0.22);
-        const dist = 46 + Math.random() * 44;
+        const dist = 36 + Math.random() * 32;
         sp.style.setProperty('--tx', (Math.cos(angle) * dist).toFixed(1) + 'px');
         sp.style.setProperty('--ty', (Math.sin(angle) * dist - 6).toFixed(1) + 'px');
         sp.style.setProperty('--rot', (Math.random() * 140 - 70).toFixed(0) + 'deg');
@@ -5022,13 +5102,13 @@ MYSTERY_BOX_HTML_TEMPLATE = """<!DOCTYPE html>
 
 def render_mystery_box() -> None:
     with st.container(key="mystery_card"):
-        st.markdown("<div class='arsiv-eyebrow'>✨ YAKINDA AÇILIYOR</div>", unsafe_allow_html=True)
-        st.markdown("<h3 class='arsiv-h3'>Burada Yakında Bir Sürpriz Var</h3>", unsafe_allow_html=True)
+        st.markdown("<div class='arsiv-eyebrow' style='margin-bottom:6px;'>✨ YAKINDA AÇILIYOR</div>", unsafe_allow_html=True)
+        st.markdown("<h3 class='arsiv-h3' style='margin-bottom:8px;'>Burada Yakında Bir Sürpriz Var</h3>", unsafe_allow_html=True)
         html = MYSTERY_BOX_HTML_TEMPLATE.replace(
             "__TEASE_MESSAGES_JSON__",
             json.dumps(MYSTERY_TEASE_MESSAGES, ensure_ascii=False),
         )
-        components.html(html, height=348, scrolling=False)
+        components.html(html, height=258, scrolling=False)
 
 
 def render_park_sim() -> None:
@@ -5052,14 +5132,15 @@ tab_arsiv, tab_park, tab_butce = st.tabs([
 ])
 
 with tab_arsiv:
-    col_sayac, col_liste = st.columns([1, 1.25], vertical_alignment="top")
-    with col_sayac:
-        render_counter()
-        render_music_box()
-        render_movie_box()
-    with col_liste:
-        render_todo()
-        render_mystery_box()
+    with st.container(key="arsiv_top_grid"):
+        col_sayac, col_liste = st.columns([1, 1.25])
+        with col_sayac:
+            render_counter()
+            render_music_box()
+            render_movie_box()
+        with col_liste:
+            render_todo()
+            render_mystery_box()
     render_album()
     render_archive()
 
