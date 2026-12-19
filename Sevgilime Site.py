@@ -6,6 +6,8 @@ import streamlit.components.v1 as components
 import gspread
 from google.oauth2.service_account import Credentials
 
+from budget_planner import render_budget_planner
+
 # ======================================================================
 # AYARLAR — Burayı kendine göre düzenle
 # ======================================================================
@@ -42,7 +44,7 @@ NOTES = [
     "Yanında olmak bu hayatta isteyebileceğim en yüce şey, senin yanın benim mutluluğum her daim",
     "Senden önce ne kadar umutsuzsam senden sonra bi o kadar (u)mutluyum",
     "Kendime şanssız demeyi senle bıraktım, sana sahip olmak dünyadaki her şanstan öte",
-    "Dün olmasa da bugün olamıyorsa da o iş her neyse yarın olacağına yine en çok ben inanrım",
+    "Dün olmasa da bugün olamıyorsa da o iş her neyse yarın olacağına yine en çok ben inanırım",
     "Her anımda ve her anımda olmanı istiyorum, ne yaşanır bilmem yeter ki senle yaşansın",
     "Güzelliğinle, zekanla ve kalbinle hayatımın her köşesinde iyi ki sensin benimle",
     "İleride her şey olabilirim yeter ki senle olayım bebeğim",
@@ -195,12 +197,23 @@ GLOBAL_CSS = """
     background: radial-gradient(circle at 18% -8%, var(--plum-light) 0%, var(--ink) 55%);
     color: var(--lilac-soft);
     font-family: 'Manrope', sans-serif;
+    overflow-x: clip;
 }
 
-.main .block-container {
-    max-width: 880px;
-    padding-top: 2.5rem;
+.main .block-container,
+[data-testid="stMainBlockContainer"] {
+    max-width: 1200px;
+    width: 100%;
+    padding-top: 2.2rem;
     padding-bottom: 4rem;
+    box-sizing: border-box;
+}
+
+/* Arşivimiz sekmesi mevcut 880px kompakt oranını korur */
+.st-key-arsiv_tab_wrap {
+    max-width: 880px;
+    width: 100%;
+    margin: 0 auto;
 }
 
 header[data-testid="stHeader"] { background: transparent; }
@@ -210,6 +223,49 @@ footer { visibility: hidden; }
 [data-testid="stSidebar"] {
     background: linear-gradient(180deg, var(--ink), var(--plum));
     border-right: 1px solid rgba(201,166,224,0.15);
+}
+
+/* ---- 3 Sekmeli Ana Navigasyon (st.tabs) ---- */
+[data-testid="stTabs"] [data-baseweb="tab-list"] {
+    gap: 8px;
+    background: rgba(28,18,37,0.68);
+    border: 1px solid rgba(201,166,224,0.22);
+    border-radius: 999px;
+    padding: 5px;
+    margin-bottom: 22px;
+    width: fit-content;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+}
+[data-testid="stTabs"] [data-baseweb="tab-list"]::-webkit-scrollbar {
+    display: none;
+}
+[data-testid="stTabs"] button[data-baseweb="tab"] {
+    background: transparent;
+    border-radius: 999px;
+    padding: 9px 18px;
+    color: rgba(232,217,245,0.72);
+    font-family: 'Manrope', sans-serif;
+    font-weight: 600;
+    font-size: 14px;
+    border: 1px solid transparent;
+    transition: all 0.2s ease;
+    white-space: nowrap;
+}
+[data-testid="stTabs"] button[data-baseweb="tab"]:hover {
+    color: var(--lilac-soft);
+    background: rgba(201,166,224,0.12);
+}
+[data-testid="stTabs"] button[data-baseweb="tab"][aria-selected="true"] {
+    background: linear-gradient(135deg, var(--plum-light), rgba(201,166,224,0.28));
+    color: var(--lilac-soft);
+    border-color: rgba(201,166,224,0.48);
+    box-shadow: 0 6px 18px -8px rgba(0,0,0,0.75);
+}
+[data-testid="stTabs"] [data-baseweb="tab-highlight"],
+[data-testid="stTabs"] [data-baseweb="tab-border"] {
+    display: none !important;
 }
 
 /* ---- özel içerik blokları ---- */
@@ -237,11 +293,19 @@ footer { visibility: hidden; }
     box-shadow: 0 24px 48px -28px rgba(0,0,0,0.7);
 }
 
-/* Sağ kolonun asimetrik simetriyle dikeyde ortalanması */
-div[data-testid="column"]:nth-of-type(2) {
-    display: flex;
-    flex-direction: column;
-    justify-content: center;
+.st-key-budget_header_card,
+.st-key-budget_params_card,
+.st-key-budget_fixed_card,
+.st-key-budget_onetime_card,
+.st-key-budget_compare_card,
+.st-key-budget_chart_card,
+.st-key-budget_table_card {
+    background: linear-gradient(155deg, rgba(78,42,107,0.52), rgba(28,18,37,0.92));
+    border: 1px solid rgba(201,166,224,0.22);
+    border-radius: 18px;
+    padding: 22px 24px;
+    margin-bottom: 18px;
+    box-shadow: 0 22px 44px -26px rgba(0,0,0,0.72);
 }
 
 .arsiv-h1 {
@@ -325,36 +389,477 @@ div[data-testid="column"]:nth-of-type(2) {
 }
 
 /* ---- widget'lar ---- */
-.stButton > button {
+.stButton > button,
+.stDownloadButton > button {
     background: linear-gradient(135deg, var(--plum-light), var(--ink));
     border: 1px solid rgba(201,166,224,0.4);
     color: var(--lilac-soft);
     border-radius: 999px;
-    padding: 8px 22px;
+    padding: 8px 18px;
     font-family: 'Manrope', sans-serif;
     font-weight: 600;
-    letter-spacing: 0.3px;
+    font-size: 13.5px;
+    letter-spacing: 0.2px;
     transition: all 0.2s ease;
 }
-.stButton > button:hover {
+.stButton > button:hover,
+.stDownloadButton > button:hover {
     border-color: var(--lilac);
     color: var(--ink);
     background: var(--lilac);
 }
+.stButton > button:disabled {
+    opacity: 0.45;
+    cursor: not-allowed;
+}
+.st-key-bp_btn_save button:not(:disabled) {
+    background: linear-gradient(135deg, #C9A6E0, #9B6CC2);
+    border-color: #E8D9F5;
+    color: #1C1225;
+    font-weight: 700;
+}
+.st-key-bp_btn_save button:not(:disabled):hover {
+    background: #E8D9F5;
+    color: #1C1225;
+}
 
-input[type="password"], input[type="text"] {
-    background: rgba(255,255,255,0.05) !important;
+input[type="password"],
+input[type="text"],
+input[type="number"] {
+    background: rgba(255,255,255,0.06) !important;
     color: var(--lilac-soft) !important;
     border: 1px solid rgba(201,166,224,0.3) !important;
     border-radius: 10px !important;
 }
+div[data-baseweb="select"] > div {
+    background: rgba(255,255,255,0.06) !important;
+    border: 1px solid rgba(201,166,224,0.3) !important;
+    border-radius: 10px !important;
+    color: var(--lilac-soft) !important;
+}
 
-[data-testid="stCheckbox"] label p { color: var(--lilac-soft); font-size: 15px; }
+[data-testid="stCheckbox"] label p { color: var(--lilac-soft); font-size: 14px; }
 input[type="checkbox"] { accent-color: var(--lilac); }
 
 [data-testid="stProgress"] > div > div { background: linear-gradient(90deg, var(--lilac), var(--paper-red)); }
 
 hr { border-color: rgba(201,166,224,0.15); }
+
+/* ---- Bütçe Planlayıcı Özel Bileşenleri ---- */
+.bp-top-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+    margin-bottom: 14px;
+}
+.bp-sync-pill {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    color: var(--lilac);
+    background: rgba(201,166,224,0.1);
+    border: 1px solid rgba(201,166,224,0.28);
+    padding: 5px 12px;
+    border-radius: 999px;
+    white-space: nowrap;
+}
+.bp-banner {
+    padding: 11px 15px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    margin: 10px 0 14px 0;
+}
+.bp-banner-unsaved {
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.48);
+    color: #FDE68A;
+}
+.bp-banner-warn {
+    background: rgba(201,166,224,0.12);
+    border: 1px solid rgba(201,166,224,0.35);
+    color: var(--lilac-soft);
+}
+.bp-banner-danger {
+    background: rgba(178, 58, 72, 0.24);
+    border: 1px solid rgba(244, 114, 130, 0.55);
+    color: #FFE4E6;
+}
+.bp-card-head {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 14px;
+}
+.bp-card-title {
+    font-family: 'Cormorant Garamond', serif;
+    font-size: 23px;
+    font-weight: 700;
+    color: var(--lilac-soft);
+    line-height: 1.2;
+}
+.bp-badge {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(201,166,224,0.16);
+    border: 1px solid rgba(201,166,224,0.34);
+    color: var(--lilac-soft);
+    font-variant-numeric: tabular-nums;
+}
+.bp-badge-emerald {
+    background: rgba(16, 185, 129, 0.16);
+    border-color: rgba(110, 231, 183, 0.36);
+    color: #6EE7B7;
+}
+.bp-net-pill {
+    margin: 12px 0 14px 0;
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(16, 185, 129, 0.14);
+    border: 1px solid rgba(110, 231, 183, 0.35);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13.5px;
+    color: #A7F3D0;
+}
+.bp-net-pill strong {
+    font-family: 'Space Mono', monospace;
+    font-size: 16px;
+    color: #6EE7B7;
+}
+.bp-preset-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: var(--lilac);
+    margin: 4px 0 8px 0;
+    padding-top: 10px;
+    border-top: 1px dashed rgba(201,166,224,0.22);
+}
+
+/* KPI Kartları */
+.bp-kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 14px;
+    margin-bottom: 18px;
+}
+.bp-kpi-card {
+    background: linear-gradient(155deg, rgba(78,42,107,0.56), rgba(28,18,37,0.92));
+    border: 1px solid rgba(201,166,224,0.24);
+    border-radius: 16px;
+    padding: 16px 18px;
+    box-shadow: 0 16px 32px -20px rgba(0,0,0,0.72);
+    min-width: 0;
+}
+.bp-kpi-card.bp-kpi-highlight {
+    background: linear-gradient(135deg, #5D317E 0%, #3B1F52 55%, #2B153E 100%);
+    border-color: rgba(201,166,224,0.62);
+    box-shadow: 0 18px 36px -18px rgba(201,166,224,0.38);
+}
+.bp-kpi-label {
+    font-family: 'Space Mono', monospace;
+    font-size: 10.5px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.8px;
+    color: var(--lilac);
+}
+.bp-kpi-highlight .bp-kpi-label {
+    color: var(--lilac-soft);
+}
+.bp-kpi-value {
+    font-family: 'Space Mono', monospace;
+    font-size: 22px;
+    font-weight: 700;
+    color: var(--lilac-soft);
+    margin-top: 7px;
+    font-variant-numeric: tabular-nums;
+    word-break: break-word;
+}
+.bp-kpi-sub {
+    font-size: 12px;
+    color: rgba(232,217,245,0.7);
+    margin-top: 6px;
+    font-variant-numeric: tabular-nums;
+}
+
+/* Senaryo Kutuları */
+.bp-scenario-box {
+    background: rgba(28,18,37,0.64);
+    border: 1px solid rgba(201,166,224,0.22);
+    border-radius: 13px;
+    padding: 13px 15px;
+    margin-top: 6px;
+}
+.bp-scenario-active {
+    background: linear-gradient(155deg, rgba(93,49,126,0.55), rgba(28,18,37,0.88));
+    border-color: rgba(201,166,224,0.55);
+    margin-top: 0;
+}
+.bp-scenario-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--lilac-soft);
+    margin-bottom: 10px;
+}
+.bp-scenario-limit {
+    font-family: 'Space Mono', monospace;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--lilac-soft);
+    font-variant-numeric: tabular-nums;
+}
+.bp-scenario-meta {
+    font-size: 12px;
+    color: rgba(232,217,245,0.68);
+    margin-top: 4px;
+    font-variant-numeric: tabular-nums;
+}
+.bp-diff-tag {
+    display: inline-block;
+    font-family: 'Space Mono', monospace;
+    font-size: 11px;
+    font-weight: 700;
+    padding: 3px 8px;
+    border-radius: 6px;
+    font-variant-numeric: tabular-nums;
+}
+.bp-diff-pos {
+    background: rgba(16, 185, 129, 0.18);
+    color: #6EE7B7;
+    border: 1px solid rgba(110, 231, 183, 0.3);
+}
+.bp-diff-neg {
+    background: rgba(178, 58, 72, 0.25);
+    color: #FDA4AF;
+    border: 1px solid rgba(253, 164, 175, 0.35);
+}
+.bp-diff-neutral {
+    background: rgba(201,166,224,0.14);
+    color: var(--lilac);
+}
+
+/* 8 Sütunlu Tablo */
+.bp-mobile-scroll-hint {
+    display: none;
+    font-size: 11.5px;
+    color: var(--lilac);
+    margin-bottom: 8px;
+    opacity: 0.85;
+}
+.bp-table-wrap {
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    border: 1px solid rgba(201,166,224,0.22);
+    border-radius: 12px;
+    background: rgba(20, 12, 28, 0.62);
+}
+.bp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 13px;
+    font-variant-numeric: tabular-nums;
+}
+.bp-table thead th {
+    background: rgba(59, 31, 82, 0.72);
+    color: var(--lilac);
+    font-family: 'Space Mono', monospace;
+    font-weight: 700;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.4px;
+    padding: 11px 10px;
+    text-align: right;
+    border-bottom: 1px solid rgba(201,166,224,0.24);
+    white-space: nowrap;
+}
+.bp-table thead th:first-child,
+.bp-table tbody td:first-child,
+.bp-table tfoot td:first-child {
+    text-align: left;
+}
+.bp-table tbody td {
+    padding: 10px 10px;
+    text-align: right;
+    color: var(--lilac-soft);
+    border-bottom: 1px solid rgba(201,166,224,0.12);
+    white-space: nowrap;
+}
+.bp-table tbody tr:hover {
+    background: rgba(201,166,224,0.08);
+}
+.bp-table tbody tr:last-child td {
+    border-bottom: none;
+}
+.bp-table tfoot td {
+    padding: 11px 10px;
+    text-align: right;
+    font-weight: 700;
+    color: var(--lilac-soft);
+    background: rgba(59, 31, 82, 0.65);
+    border-top: 2px solid rgba(201,166,224,0.32);
+    white-space: nowrap;
+}
+.bp-val-pos { color: #6EE7B7 !important; font-weight: 600; }
+.bp-val-accent { color: #D7B8EE !important; font-weight: 700; }
+.bp-val-neg { color: #FDA4AF !important; font-weight: 700; }
+.bp-val-muted { color: rgba(232,217,245,0.45) !important; }
+.bp-val-matrah { color: #E8D9F5; background: rgba(201,166,224,0.06); }
+
+/* ---- Sürpriz Mesaj Üst Bildirimi (Masaüstü + Mobil) ---- */
+.surprise-top-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: linear-gradient(135deg, rgba(178, 58, 72, 0.28), rgba(78, 42, 107, 0.72));
+    border: 1px solid rgba(201, 166, 224, 0.52);
+    border-radius: 14px;
+    padding: 11px 16px;
+    margin-bottom: 16px;
+    box-shadow: 0 12px 28px -16px rgba(178, 58, 72, 0.65);
+}
+.surprise-top-text {
+    font-size: 14px;
+    color: var(--lilac-soft);
+    line-height: 1.45;
+}
+.surprise-top-tag {
+    font-family: 'Space Mono', monospace;
+    font-size: 10.5px;
+    letter-spacing: 1.8px;
+    text-transform: uppercase;
+    color: #FDE68A;
+    margin-right: 8px;
+}
+
+/* ---- Mobil ve Tablet Uyumluluk (360px - 960px) ---- */
+@media (max-width: 960px) {
+    .bp-kpi-grid {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+}
+
+@media (max-width: 768px) {
+    .main .block-container,
+    [data-testid="stMainBlockContainer"] {
+        padding-top: 1.3rem !important;
+        padding-left: 0.75rem !important;
+        padding-right: 0.75rem !important;
+        padding-bottom: 2.5rem !important;
+        max-width: 100% !important;
+    }
+    .arsiv-h1 {
+        font-size: 32px;
+    }
+    .arsiv-h3 {
+        font-size: 22px;
+    }
+    .arsiv-tagline {
+        font-size: 13px;
+        margin-bottom: 18px;
+    }
+    .counter-number {
+        font-size: 44px;
+    }
+    .st-key-counter_card,
+    .st-key-todo_card,
+    .st-key-archive_card,
+    .st-key-music_card,
+    .st-key-movie_card,
+    .st-key-album_card,
+    .st-key-park_card,
+    .st-key-budget_header_card,
+    .st-key-budget_params_card,
+    .st-key-budget_fixed_card,
+    .st-key-budget_onetime_card,
+    .st-key-budget_compare_card,
+    .st-key-budget_chart_card,
+    .st-key-budget_table_card {
+        padding: 16px 14px;
+        border-radius: 14px;
+        margin-bottom: 16px;
+    }
+    [data-testid="stTabs"] [data-baseweb="tab-list"] {
+        width: 100%;
+        justify-content: flex-start;
+        gap: 4px;
+        padding: 4px;
+        margin-bottom: 16px;
+    }
+    [data-testid="stTabs"] button[data-baseweb="tab"] {
+        padding: 8px 11px;
+        font-size: 12.5px;
+        flex: 1 0 auto;
+    }
+    .stButton > button,
+    .stDownloadButton > button {
+        padding: 8px 12px;
+        font-size: 13px;
+    }
+    .bp-card-title {
+        font-size: 20px;
+    }
+    .bp-kpi-value {
+        font-size: 19px;
+    }
+    .bp-sync-pill {
+        white-space: normal;
+        font-size: 10.5px;
+    }
+    .bp-mobile-scroll-hint {
+        display: block;
+    }
+    .bp-table {
+        font-size: 12px;
+    }
+    .bp-table thead th,
+    .bp-table tbody td,
+    .bp-table tfoot td {
+        padding: 8px 8px;
+    }
+    .bp-table thead th:first-child,
+    .bp-table tbody td:first-child,
+    .bp-table tfoot td:first-child {
+        position: sticky;
+        left: 0;
+        z-index: 2;
+        background: #281738;
+        box-shadow: 2px 0 6px rgba(0,0,0,0.35);
+    }
+    .bp-table thead th:first-child,
+    .bp-table tfoot td:first-child {
+        background: #3B1F52;
+    }
+}
+
+@media (max-width: 520px) {
+    .bp-kpi-grid {
+        grid-template-columns: 1fr;
+        gap: 10px;
+    }
+    .bp-net-pill {
+        flex-direction: column;
+        align-items: flex-start;
+        gap: 4px;
+    }
+}
 
 /* --- ATAÇ İKONLARINI KÖKÜNDEN SİLEN KOD --- */
 .stMarkdown a[href^="#"],
@@ -451,7 +956,7 @@ def render_counter() -> None:
                 kutlama_mesaji = f"Güzelim senle {y}. yılımız oldu benim Bİ TANEMM. Umarım senle nice {y} yıllara ve ömürlere OH MİS. İyi ki benimlesin, sen benim her şeyimsin. SENİ SONSUZ SEVİYORUM"
             else:
                 x = months_passed
-                kutlama_mesaji = f"{x}. ayımız kutlu olsun bebeğimbenim , {x}. ayımızda da {x}. yılımızda da beraber olalım OH ve de MİS. İYİ Kİ BENİMLESİN"
+                kutlama_mesaji = f"{x}. ayımız kutlu olsun bebeğim benim, {x}. ayımızda da {x}. yılımızda da beraber olalım OH ve de MİS. İYİ Kİ BENİMLESİN"
                 
             st.markdown(
                 f"<div class='anniversary-banner' style='white-space: normal; line-height: 1.5; font-size: 14px; margin-bottom: 15px;'>🎉 {kutlama_mesaji}</div>",
@@ -508,11 +1013,11 @@ def get_movie_of_the_day(date_str):
         if link:
             req = urllib.request.Request(link, headers={"User-Agent": "Mozilla/5.0"})
             try:
-                with urllib.request.urlopen(req) as response:
+                with urllib.request.urlopen(req, timeout=5) as response:
                     html = response.read().decode('utf-8')
                     match = re.search(r'"image":"(https://a\.ltrbxd\.com/resized/.*?.jpg.*?)"', html)
                     if match: afis = match.group(1)
-            except:
+            except Exception:
                 pass # Siteden afiş çekilemezse varsayılan gri görselle devam eder
         
         return ad, yil, link, afis
@@ -528,10 +1033,10 @@ def render_movie_box() -> None:
     with st.container(key="movie_card"):
         st.markdown("<div class='arsiv-eyebrow'>BANA FİLM ÖNER</div>", unsafe_allow_html=True)
         html = f"""
-        <div style="display: flex; gap: 15px; align-items: center; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 12px; border: 1px solid rgba(201,166,224,0.2);">
-            <img src="{afis}" style="width: 75px; border-radius: 6px; box-shadow: 0 4px 8px rgba(0,0,0,0.3);">
-            <div>
-                <div style="color: #E8D9F5; font-weight: bold; font-size: 16px; font-family: 'Manrope', sans-serif;">{ad} <span style="font-size: 12px; color: rgba(232,217,245,0.6);">({yil})</span></div>
+        <div style="display: flex; flex-wrap: wrap; gap: 15px; align-items: center; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 12px; border: 1px solid rgba(201,166,224,0.2);">
+            <img src="{afis}" style="width: 75px; border-radius: 6px; box-shadow: 0 4px 8px rgba(0,0,0,0.3); flex-shrink: 0;">
+            <div style="min-width: 0; flex: 1;">
+                <div style="color: #E8D9F5; font-weight: bold; font-size: 16px; font-family: 'Manrope', sans-serif; word-break: break-word;">{ad} <span style="font-size: 12px; color: rgba(232,217,245,0.6);">({yil})</span></div>
                 <a href="{link}" target="_blank" style="display: inline-block; margin-top: 8px; color: #1C1225; background: #C9A6E0; padding: 5px 12px; border-radius: 999px; text-decoration: none; font-size: 12px; font-weight: bold; font-family: 'Manrope', sans-serif; transition: opacity 0.2s;">Letterboxd'da İncele</a>
             </div>
         </div>
@@ -950,6 +1455,14 @@ def render_album() -> None:
             transition: all 0.2s;
           }
           .btn:hover { background: #C9A6E0; color: #1C1225; border-color: #C9A6E0; }
+          @media (max-width: 520px) {
+            .album-container { height: 280px; }
+            .album-container::after { width: 32px; background-size: 32px 26px; opacity: 0.2; }
+            .page-half { padding: 10px 8px; gap: 10px; }
+            .photo-frame { width: 100%; max-width: 118px; height: 102px; font-size: 15px; padding: 4px; }
+            .nav-bar { flex-wrap: wrap; gap: 8px; }
+            .btn { padding: 7px 12px; font-size: 11.5px; }
+          }
         </style>
 
         <div id="album-widget">
@@ -1142,16 +1655,82 @@ NOTE_WIDGET_TEMPLATE = """
 </script>
 </div>
 """        
-def get_messages_sheet():
-    if not SHEETS_READY: return None
-    worksheets = _sheet.spreadsheet.worksheets()
-    for ws in worksheets:
-        if ws.title == "Mesajlar":
+@st.cache_resource(show_spinner=False)
+def _get_or_create_worksheet(
+    title: str,
+    rows: int,
+    cols: int,
+    init_values: tuple[tuple[str, ...], ...],
+    init_range: str,
+):
+    for ws in _sheet.spreadsheet.worksheets():
+        if ws.title == title:
             return ws
-    # Sayfa yoksa arka planda kendi oluşturur
-    ws = _sheet.spreadsheet.add_worksheet("Mesajlar", 100, 5)
-    ws.update([["Tarih", "Mesaj", "Okundu_mu", "Gonderen", "Hedef_Tarih"]], "A1")
+    ws = _sheet.spreadsheet.add_worksheet(title, rows, cols)
+    ws.update([list(r) for r in init_values], init_range)
     return ws
+
+
+def get_messages_sheet():
+    if not SHEETS_READY:
+        return None
+    return _get_or_create_worksheet(
+        "Mesajlar",
+        100,
+        5,
+        (("Tarih", "Mesaj", "Okundu_mu", "Gonderen", "Hedef_Tarih"),),
+        "A1",
+    )
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def get_messages_records() -> list[list[str]]:
+    msg_sheet = get_messages_sheet()
+    if msg_sheet is None:
+        return []
+    return msg_sheet.get_all_values()
+
+
+def get_unread_surprise_message():
+    """Vadesi gelmiş ilk okunmamış sürpriz mesajı döndürür (60 sn önbellekli)."""
+    if not SHEETS_READY:
+        return None, None, -1, ""
+    if "just_sent" not in st.session_state:
+        st.session_state.just_sent = False
+
+    msg_sheet = get_messages_sheet()
+    if msg_sheet is None:
+        return None, None, -1, ""
+
+    try:
+        records = get_messages_records()
+    except Exception:
+        return msg_sheet, None, -1, ""
+
+    bugun = turkiye_bugunu()
+    for i, row in enumerate(records):
+        if i == 0:
+            continue
+        if len(row) >= 3 and row[2] == "FALSE":
+            gndrn = row[3] if len(row) >= 4 else "Gizemli Biri"
+            hdf_trh = row[4] if len(row) >= 5 else ""
+
+            goster = False
+            if not hdf_trh:
+                goster = True
+            else:
+                try:
+                    hdf_dt = datetime.datetime.strptime(hdf_trh, "%d.%m.%Y").date()
+                    if bugun >= hdf_dt:
+                        goster = True
+                except ValueError:
+                    goster = True  # Tarih formatı bozuksa mesaj içeride kilitli kalmasın
+
+            if goster:
+                return msg_sheet, row[1], i + 1, gndrn
+
+    return msg_sheet, None, -1, ""
+
 
 @st.dialog("Sürpriz Mesaj Yaz")
 def mesaj_yaz_modal(msg_sheet):
@@ -1178,6 +1757,7 @@ def mesaj_yaz_modal(msg_sheet):
                     
             tarih = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=3))).isoformat()
             msg_sheet.append_row([tarih, yeni_mesaj.strip(), "FALSE", gonderen, hedef_tarih_str])
+            get_messages_records.clear()
             # Gönderen kişinin ekranında bildirim çıkmaması için o anlık oturum damgası basıyoruz
             st.session_state.just_sent = True
             st.rerun()
@@ -1188,16 +1768,57 @@ def mesaj_oku_modal(msg_sheet, mesaj_metni, row_index):
     if st.button("Okudum, kalbime sakladım", use_container_width=True):
         # Okunduğu an veritabanında TRUE olur ve kalıcı olarak imha edilmiş gibi görünmez olur
         msg_sheet.update_cell(row_index, 3, "TRUE")
+        get_messages_records.clear()
         st.rerun()
+
+
 def get_shared_timer_sheet():
-    if not SHEETS_READY: return None
-    for ws in _sheet.spreadsheet.worksheets():
-        if ws.title == "OrtakKronometre":
-            return ws
-    # Sayfa yoksa arka planda oluşturur: A1(Durum), B1(Baslangic_Tarihi)
-    ws = _sheet.spreadsheet.add_worksheet("OrtakKronometre", 10, 2)
-    ws.update([["Durum", "Baslangic_Tarihi"], ["DURDU", "0"]], "A1")
-    return ws
+    if not SHEETS_READY:
+        return None
+    return _get_or_create_worksheet(
+        "OrtakKronometre",
+        10,
+        2,
+        (("Durum", "Baslangic_Tarihi"), ("DURDU", "0")),
+        "A1",
+    )
+
+
+def get_budget_sheet():
+    """Google Sheets içinde 'ButcePlanlayici' sekmesini döndürür; yoksa otomatik oluşturur."""
+    if not SHEETS_READY:
+        return None
+    return _get_or_create_worksheet(
+        "ButcePlanlayici",
+        10,
+        2,
+        (("Guncelleme_Tarihi", "State_JSON"),),
+        "A1:B1",
+    )
+
+
+def render_surprise_banner() -> None:
+    """Okunmamış sürpriz mesaj varsa ana sayfa üstünde mobilde de görünen bildirim gösterir."""
+    msg_sheet, unread_msg, unread_row, gonderen_etiketi = get_unread_surprise_message()
+    if not (msg_sheet and unread_msg and not st.session_state.get("just_sent", False)):
+        return
+
+    import html as _html
+    safe_sender = _html.escape(str(gonderen_etiketi))
+    col_msg, col_btn = st.columns([3.4, 1.1], vertical_alignment="center")
+    with col_msg:
+        st.markdown(
+            "<div class='surprise-top-banner'>"
+            f"<div class='surprise-top-text'><span class='surprise-top-tag'>💌 SÜRPRİZ</span>"
+            f"<strong>{safe_sender}</strong> sana bir mesaj bıraktı!</div>"
+            "</div>",
+            unsafe_allow_html=True,
+        )
+    with col_btn:
+        if st.button("💌 Mesajı Aç", key="top_surprise_open_btn", use_container_width=True):
+            mesaj_oku_modal(msg_sheet, unread_msg, unread_row)
+
+
 def render_note_sidebar() -> None:
     with st.sidebar:
         st.markdown("<h3 class='arsiv-h3' style='font-size:22px;'>Sana bir notum var</h3>", unsafe_allow_html=True)
@@ -1205,46 +1826,13 @@ def render_note_sidebar() -> None:
         components.html(html, height=430, scrolling=False)
 
         st.markdown("<hr style='margin: 30px 0 20px 0;'>", unsafe_allow_html=True)
-        
-        if "just_sent" not in st.session_state:
-            st.session_state.just_sent = False
 
         if SHEETS_READY:
-            msg_sheet = get_messages_sheet()
-            records = msg_sheet.get_all_values()
-            
-            unread_msg = None
-            unread_row = -1
-            gonderen_etiketi = ""
-            
-            bugun = turkiye_bugunu()
-            
-            # Arka plandaki verileri tarar, vadesi gelmiş ve okunmamış (FALSE) mesajı bulur
-            for i, row in enumerate(records):
-                if i == 0: continue
-                if len(row) >= 3 and row[2] == "FALSE":
-                    # Eski 3 sütunlu yapı kalmışsa hata vermemesi için güvenlik önlemi
-                    gndrn = row[3] if len(row) >= 4 else "Gizemli Biri"
-                    hdf_trh = row[4] if len(row) >= 5 else ""
-                    
-                    goster = False
-                    if not hdf_trh: # Âna bir anektod
-                        goster = True
-                    else: # Geleceğe bir not
-                        try:
-                            hdf_dt = datetime.datetime.strptime(hdf_trh, "%d.%m.%Y").date()
-                            if bugun >= hdf_dt:
-                                goster = True
-                        except:
-                            goster = True # Kullanıcı tarihi yanlış kaydettiyse mesaj içeride kilitli kalmasın
-                            
-                    if goster:
-                        unread_msg = row[1]
-                        unread_row = i + 1
-                        gonderen_etiketi = gndrn
-                        break
+            msg_sheet, unread_msg, unread_row, gonderen_etiketi = get_unread_surprise_message()
+            if msg_sheet is None:
+                return
 
-            if unread_msg and not st.session_state.just_sent:
+            if unread_msg and not st.session_state.get("just_sent", False):
                 st.markdown("<div class='arsiv-eyebrow' style='color:#C9A6E0; text-align:center;'>SÜRPRİZ!</div>", unsafe_allow_html=True)
                 if st.button(f"💌 {gonderen_etiketi}'den bir mesajın var!", use_container_width=True):
                     mesaj_oku_modal(msg_sheet, unread_msg, unread_row)
@@ -1389,13 +1977,46 @@ PARK_SIM_HTML = r'''<!DOCTYPE html>
 
     @media (max-width: 1120px) {
       main {
-        grid-template-columns: 220px 1fr 220px;
+        grid-template-columns: 210px 1fr 210px;
       }
     }
 
-    @media (max-width: 520px) {
+    @media (max-width: 768px) {
       main {
         grid-template-columns: 1fr;
+        padding: 10px 10px 16px;
+      }
+      .header-inner {
+        justify-content: center;
+      }
+      .mode-tabs {
+        width: 100%;
+        justify-content: center;
+        flex-wrap: wrap;
+      }
+      .mode-tab {
+        flex: 1 1 auto;
+        text-align: center;
+        padding: 7px 8px;
+        font-size: 11px;
+      }
+      .steer-grid {
+        grid-template-columns: 1fr !important;
+        justify-items: center;
+        text-align: center;
+      }
+      .steer-btns {
+        width: 100%;
+      }
+      .steer-info {
+        text-align: center !important;
+      }
+      .drive-btn {
+        padding: 11px 10px;
+        font-size: 13px;
+      }
+      .action-row {
+        justify-content: center;
       }
     }
 
@@ -3958,33 +4579,40 @@ PARK_SIM_HTML = r'''<!DOCTYPE html>
 
 def render_park_sim() -> None:
     with st.container(key="park_card"):
+        st.markdown("<div class='arsiv-eyebrow'>SÜRÜŞ PRATİĞİ</div>", unsafe_allow_html=True)
         st.markdown("<h3 class='arsiv-h3'>Paralel Park Simülatörü</h3>", unsafe_allow_html=True)
-        with st.expander("Simülatörü Aç", expanded=False):
-            components.html(PARK_SIM_HTML, height=PARK_HEIGHT, scrolling=True)
+        components.html(PARK_SIM_HTML, height=PARK_HEIGHT, scrolling=True)
+
 
 # ======================================================================
-# ANA AKIŞ
+# ANA AKIŞ — 3 Sekmeli Yeni Mimari
 # ======================================================================
 
 render_header()
+render_surprise_banner()
 
-st.markdown("""
-<style>
-.counter-row { display: flex; align-items: baseline; gap: 10px; margin-bottom: 6px; }
-.counter-number { font-family: 'Space Mono', monospace; font-size: 58px; font-weight: 700; line-height: 1; background: linear-gradient(120deg, var(--lilac-soft), var(--lilac) 60%, var(--paper-red)); -webkit-background-clip: text; background-clip: text; color: transparent; }
-.counter-unit { font-family: 'Manrope', sans-serif; font-size: 18px; font-weight: 600; color: var(--lilac-soft); }
-</style>
-""", unsafe_allow_html=True)
+tab_arsiv, tab_park, tab_butce = st.tabs([
+    "💜 Arşivimiz",
+    "🚗 Park Simülatörü",
+    "💰 Bütçe Planlayıcı",
+])
 
-# 2. Native ortalama komutu sadece üstteki ana sütunları etkileyecek
-col_sayac, col_liste = st.columns([1, 1.25], vertical_alignment="center")
-with col_sayac:
-    render_counter()
-    render_music_box()
-    render_movie_box()
-with col_liste:
-    render_todo()
-render_album()
-render_archive()
-render_park_sim()
+with tab_arsiv:
+    with st.container(key="arsiv_tab_wrap"):
+        col_sayac, col_liste = st.columns([1, 1.25], vertical_alignment="center")
+        with col_sayac:
+            render_counter()
+            render_music_box()
+            render_movie_box()
+        with col_liste:
+            render_todo()
+        render_album()
+        render_archive()
+
+with tab_park:
+    render_park_sim()
+
+with tab_butce:
+    render_budget_planner(get_budget_sheet, SHEETS_READY)
+
 render_note_sidebar()
