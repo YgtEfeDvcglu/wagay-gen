@@ -171,6 +171,9 @@ MYSTERY_TEASE_MESSAGES = [
 
 PARK_HEIGHT = 1150  # Park simülatörü iframe yüksekliği
 
+# Bütçe Planlayıcı sekmesini gizle/göster (tekrar açmak için True yap)
+SHOW_BUDGET_PLANNER = False
+
 TR_TZ = datetime.timezone(datetime.timedelta(hours=3))
 
 
@@ -5125,11 +5128,15 @@ def render_park_sim() -> None:
 render_header()
 render_surprise_banner()
 
-tab_arsiv, tab_park, tab_butce = st.tabs([
+tab_labels = [
     "💜 Arşivimiz",
     "🚗 Park Simülatörü",
-    "💰 Bütçe Planlayıcı",
-])
+]
+if SHOW_BUDGET_PLANNER:
+    tab_labels.append("💰 Bütçe Planlayıcı")
+
+tabs = st.tabs(tab_labels)
+tab_arsiv, tab_park = tabs[0], tabs[1]
 
 with tab_arsiv:
     with st.container(key="arsiv_top_grid"):
@@ -5147,7 +5154,8 @@ with tab_arsiv:
 with tab_park:
     render_park_sim()
 
-with tab_butce:
-    render_budget_planner(get_budget_sheet, SHEETS_READY)
+if SHOW_BUDGET_PLANNER:
+    with tabs[2]:
+        render_budget_planner(get_budget_sheet, SHEETS_READY)
 
 render_note_sidebar()
