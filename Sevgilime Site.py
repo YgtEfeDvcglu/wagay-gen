@@ -172,7 +172,7 @@ MYSTERY_TEASE_MESSAGES = [
 PARK_HEIGHT = 1150  # Park simülatörü iframe yüksekliği
 
 # Bütçe Planlayıcı sekmesini gizle/göster (tekrar açmak için True yap)
-SHOW_BUDGET_PLANNER = False
+SHOW_BUDGET_PLANNER = True
 
 TR_TZ = datetime.timezone(datetime.timedelta(hours=3))
 
